@@ -9,9 +9,11 @@ CI_PUBKEY=${2:-}
 APP_DIR=/home/deploy/shohojatri
 
 export DEBIAN_FRONTEND=noninteractive
-apt-get update -q
-apt-get upgrade -yq
-apt-get install -yq docker.io docker-compose-v2 git ufw unattended-upgrades
+# A new Droplet runs its own first-boot package update; apt is locked until it finishes.
+cloud-init status --wait > /dev/null 2>&1 || true
+apt-get -o DPkg::Lock::Timeout=300 update -q
+apt-get -o DPkg::Lock::Timeout=300 upgrade -yq
+apt-get -o DPkg::Lock::Timeout=300 install -yq docker.io docker-compose-v2 git ufw unattended-upgrades
 systemctl enable --now docker
 
 # Security updates install themselves; a reboot is still yours to schedule.
