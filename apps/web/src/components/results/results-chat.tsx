@@ -3,7 +3,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, Info, RotateCcw, Send, Sparkles } from "lucide-react";
 import Image from "next/image";
-import { useLocale, useTranslations } from "next-intl";
+import { useFormatter, useLocale, useTranslations } from "next-intl";
 import { type FormEvent, useEffect, useRef, useState } from "react";
 
 import { QueryView } from "@/components/app/query-view";
@@ -19,10 +19,8 @@ import {
   resultsChatKey,
   useResultsChat,
 } from "@/lib/screening/chat";
-import { useScreeningReport } from "@/lib/screening/queries";
-import { type Report, resultPath } from "@/lib/screening/results";
-
-import { useResultText } from "./use-result-text";
+import { useParentReport } from "@/lib/screening/queries";
+import { type ParentReport, resultPath } from "@/lib/screening/results";
 
 // SCREENING_SPEC §8, in this order.
 const SUGGESTIONS = ["meaning", "next", "doctor", "play"] as const;
@@ -30,9 +28,9 @@ const MAX_LENGTH = 1000;
 
 type Pending = { question: string; reply: string };
 
-/** `/screening/[id]/chat` (design Results C1): questions about one finalized result. */
+/** `/screening/[id]/chat` (design Results C1): questions about one doctor-signed result. */
 export function ResultsChat({ screeningId }: { screeningId: number }) {
-  const report = useScreeningReport(screeningId, "parent");
+  const report = useParentReport(screeningId);
   return (
     <QueryView query={report}>
       {(data) => <ChatScreen screeningId={screeningId} report={data} />}
@@ -40,10 +38,12 @@ export function ResultsChat({ screeningId }: { screeningId: number }) {
   );
 }
 
-function ChatScreen({ screeningId, report }: { screeningId: number; report: Report }) {
+function ChatScreen({ screeningId, report }: { screeningId: number; report: ParentReport }) {
   const t = useTranslations("resultsChat");
-  const text = useResultText(report);
+  const format = useFormatter();
   const chat = useResultsChat(screeningId);
+  const name = report.child.name;
+  const date = format.dateTime(new Date(report.finalized_at), { dateStyle: "long" });
 
   return (
     <div className="mx-auto flex w-full max-w-(--reading-max) flex-1 flex-col">
@@ -67,9 +67,7 @@ function ChatScreen({ screeningId, report }: { screeningId: number; report: Repo
           <h1 className="m-0 font-display text-[19px] leading-[1.3] font-bold text-text-1">
             {t("title")}
           </h1>
-          <p className="m-0 text-small text-text-2">
-            {t("subtitle", { name: text.name, date: text.date })}
-          </p>
+          <p className="m-0 text-small text-text-2">{t("subtitle", { name, date })}</p>
         </div>
       </header>
 
@@ -81,7 +79,7 @@ function ChatScreen({ screeningId, report }: { screeningId: number; report: Repo
       <QueryView query={chat}>
         {(data) =>
           data.ai_available ? (
-            <Conversation screeningId={screeningId} name={text.name} history={data.messages} />
+            <Conversation screeningId={screeningId} name={name} history={data.messages} />
           ) : (
             <StateView
               kind="error"

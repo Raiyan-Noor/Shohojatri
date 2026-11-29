@@ -18,9 +18,24 @@ const HOME: Record<Role, string> = {
   admin: "/admin",
 };
 
-/** Where a user lands after logging in (locale-less path, for the next-intl router). */
+/** Where a user lands after logging in (locale-less path, for the next-intl router).
+ *
+ *  A specialist an admin put on the review panel lands in the queue: reviewing screenings is
+ *  the job they log in to do (SCREENING_SPEC §8). Their care-team home is still a tap away. */
 export function homePathFor(user: Me): string {
+  if (user.must_change_password) return "/set-password";
+  if (user.role === "specialist" && user.panel_reviewer_since) return "/reviews";
+  return HOME[user.role];
+}
+
+/** The care-team home (request box, approved children), even for a panel reviewer whose
+ *  login lands in the queue. Child pages and QR codes belong here, not in the queue. */
+export function careHomePathFor(user: Me): string {
   return user.must_change_password ? "/set-password" : HOME[user.role];
+}
+
+export function isPanelReviewer(user: Me | null | undefined): boolean {
+  return Boolean(user && user.role === "specialist" && user.panel_reviewer_since);
 }
 
 /** The logged-in user, or null when nobody is logged in. Errors only for real failures. */

@@ -6,9 +6,9 @@ import { useFormatter, useTranslations } from "next-intl";
 import { domainIcon, TASK_ICONS } from "@/components/screening/screening-icons";
 import { useFormatAge } from "@/lib/children/queries";
 import {
+  type ClinicalReport,
   excludedReason,
   type Finding,
-  type Report,
   type ScoredTask,
   TASK_GAME,
 } from "@/lib/screening/results";
@@ -19,10 +19,16 @@ type Translate = (key: string, values?: Record<string, string | number>) => stri
 
 export type FindingText = { text: string; source: string; icon: LucideIcon };
 
-/** Report sentences from the result's i18n keys + params (SCREENING_SPEC §5): no LLM, and the
- *  same words on the result screen and both reports. Uses the nearest intl provider, so the
- *  doctor report can render in its own language. */
-export function useResultText(report: Report) {
+/**
+ * Report sentences from the AI draft's i18n keys + params (SCREENING_SPEC §5): no LLM, and the
+ * same words wherever the draft is shown. Uses the nearest intl provider, so the clinician
+ * report can render in its own language.
+ *
+ * **Clinician-only.** The findings it renders are the scoring engine's, and the parent now sees
+ * the reviewing doctor's narrative instead (`components/results/verdict-parts.tsx`). `result`
+ * only exists on `ClinicalReport`, which is why the parameter is typed that way.
+ */
+export function useResultText(report: ClinicalReport) {
   const t = useTranslations() as unknown as Translate;
   const tResults = useTranslations("results");
   const tGames = useTranslations("screening.activities.games");

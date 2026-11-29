@@ -2,15 +2,19 @@
 
 import { useQueryClient } from "@tanstack/react-query";
 import {
+  BadgeCheck,
   Bell,
   CircleCheck,
+  ClipboardList,
+  Megaphone,
   NotebookText,
+  RotateCcw,
   Rows3,
   UserPlus,
   XCircle,
   type LucideIcon,
 } from "lucide-react";
-import { useFormatter, useNow, useTranslations } from "next-intl";
+import { useFormatter, useLocale, useNow, useTranslations } from "next-intl";
 import { useEffect, useId, useRef, useState } from "react";
 
 import { MY_REQUESTS_KEY } from "@/lib/access/queries";
@@ -26,6 +30,13 @@ const ICONS: Record<AppNotification["kind"], LucideIcon> = {
   access_request_declined: XCircle,
   log_added: NotebookText,
   log_digest: Rows3,
+  // An admin-sent notice (COMPANION_SPEC §17).
+  campaign: Megaphone,
+  // Panel review (SCREENING_SPEC §8). The queue one goes to reviewers; the other two to the
+  // parent, and they are the whole reason the pending screen is bearable.
+  screening_in_queue: ClipboardList,
+  screening_approved: BadgeCheck,
+  screening_retake_requested: RotateCcw,
 };
 
 /** Header bell with the in-app notification list (request received / approved / declined). */
@@ -115,6 +126,7 @@ function NotificationItem({ item, onDone }: { item: AppNotification; onDone: () 
   const t = useTranslations("notifications.kinds");
   const tRoles = useTranslations("common.roles");
   const format = useFormatter();
+  const locale = useLocale();
   const now = useNow({ updateInterval: 60_000 });
   const markRead = useMarkRead();
   const router = useRouter();
@@ -130,6 +142,10 @@ function NotificationItem({ item, onDone }: { item: AppNotification; onDone: () 
     author: payload.author_name ?? "",
     authorRole: payload.author_role ? tRoles(payload.author_role) : "",
     count: payload.count ?? 0,
+    // A campaign notice (COMPANION_SPEC §17): the payload carries both languages as a
+    // snapshot, so it reads in the viewer's own without re-fetching the campaign.
+    source: payload.source_name ?? "",
+    title: (locale === "en" ? payload.title_en : payload.title_bn) ?? payload.title_en ?? "",
   });
   const target = !payload.child_id
     ? me && homePathFor(me)

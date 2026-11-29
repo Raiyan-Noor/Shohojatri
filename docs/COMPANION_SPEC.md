@@ -43,9 +43,23 @@ screening ──(parent: "My child has been assessed")──► companion
 
 Specialists are onboarded only by Admin (name, specialty, registration number, organisation, phone, email, chamber location for the directory). Admin gets a one-time temporary password to hand over; the specialist must change it at first login.
 
-**Accounts and passwords.** Login is by email or Bangladeshi mobile number (normalised to `+8801XXXXXXXXX`; Bangla digits accepted), with no OTP/verification in the POC. Passwords: at least 8 characters including a digit. A user with `must_change_password` can log in, but every endpoint except `GET /me` and `POST /auth/change-password` answers 403 `password_change_required` until they set their own (no current password needed while replacing a temporary one). There is no self-serve reset: Admin issues a temporary password (`POST /admin/users/{id}/temporary-password`, any non-admin account), which uses the same forced-change flow. Password change, temporary-password reset and deactivation revoke the user's sessions; deactivation takes effect immediately.
+**Accounts and passwords.** Login is by email or Bangladeshi mobile number (normalised to `+8801XXXXXXXXX`; Bangla digits accepted). Passwords: at least 8 characters including a digit. A user with `must_change_password` can log in, but every endpoint except `GET /me` and `POST /auth/change-password` answers 403 `password_change_required` until they set their own (no current password needed while replacing a temporary one). Password change, temporary-password reset and deactivation revoke the user's sessions; deactivation takes effect immediately.
+
+**Password reset by SMS code.** A **Banglalink** number (019/014) can reset its own password: `POST /auth/password-reset/request` → `verify` → `complete`. The code is valid 5 minutes, at most 3 codes per number per Bangladesh day, 5 guesses per code, and a repeat request inside 60 seconds returns the same challenge without sending a second message. Verify and complete are separate calls so a rejected password cannot burn the code. A completed reset sets `users.phone_verified_at`, clears `must_change_password` and revokes the user's other sessions, so it is also how someone escapes a lost temporary password.
+
+Three things are deliberately true of this flow:
+- **The operator charges the subscriber** for the SMS (AppLink's DCB mechanism, ~2 BDT), so the request screen says so before a code is sent. See OPEN_QUESTIONS #22.
+- **Only Banglalink numbers can be reached**, because the AppLink app is registered for that operator alone. Every other prefix is refused locally with `otp_operator_unsupported` — no API call, no cost — and keeps the admin temporary-password route. So does any deploy without AppLink credentials, which answers `sms_unavailable`.
+- **The endpoint never reveals who has an account.** A number with no user still gets a stored challenge and an identical response; it has no AppLink reference and no SMS was sent, and a later verify fails exactly as a wrong code does. The per-number cap counts those decoys, or watching which numbers hit the cap would itself reveal who is registered.
 
 ### 3.2 Scopes
+
+> **Panel review is not a scope.** A doctor reviewing a submitted screening
+> (SCREENING_SPEC §8) has no `AccessGrant`, never appears in the parent's Care team tab, and
+> `resolve_access()` returns `None` for them — so every route in this table 404s for them.
+> Their reach is one screening's measurements and draft, authorised by the parent at submit,
+> expiring with their claim, and visible to the parent in the activity feed.
+
 
 | data | parent | teacher (`education`) | specialist (`clinical`) |
 |---|---|---|---|
@@ -242,9 +256,13 @@ Numbers and tables are computed deterministically; the LLM writes the narrative 
 ## 15. Data model (SQLAlchemy)
 
 ```
-users(id, role[parent|teacher|specialist|admin], name, email, phone, password_hash, preferred_locale,
-      organisation, registration_no, specialty, verified, must_change_password, created_at, is_active)
-      -- email stored lower-cased, phone as +8801XXXXXXXXX; either one logs in (no OTP in the POC)
+users(id, role[parent|teacher|specialist|admin], name, email, phone, phone_verified_at, password_hash,
+      preferred_locale, organisation, registration_no, specialty, verified, must_change_password,
+      created_at, is_active,
+      district?, sms_informative_opt_in_at?, sms_promotional_opt_in_at?, sms_stopped_at?)
+      -- email stored lower-cased, phone as +8801XXXXXXXXX; either one logs in
+      -- phone_verified_at set by a reset code (§3.1); the sms_* timestamps are consent, NULL = never
+      -- sms_stopped_at (a STOP text) overrides both opt-ins; district is a code from core/districts.py
 refresh_tokens(id, user_id, jti, expires_at, revoked_at, created_at)   -- revocable sessions
 children(id, code[SJ-XXXXX], parent_id, name, dob, sex, status[screening|companion], photo_path,
          diagnosis_json, created_at, deleted_at)
@@ -258,7 +276,20 @@ screenings(id, child_id, created_by, locale, age_months, informant[mother|father
 screening_answers(id, screening_id, item_id, option, other_text, mapped_by_ai, ai_mapping_json, updated_at)
            -- unique (screening_id, item_id); option "other" = own words awaiting confirmation (SCREENING_SPEC §3.3)
 screening_tasks(id, screening_id, task, variant, status, demo, payload_json, result_json, created_at)
-           -- unique (screening_id, task); task "calibration" or a scored task; payload = features only, NULL when skipped
+           -- unique (screening_id, task); task "calibration" or a scored task; payload = extracted
+           -- features (never media), NULL when skipped. No media is ever stored (CLAUDE.md rule 3).
+screening_reviews(id, screening_id, attempt, submitted_at, reviewer_id, claimed_at, released_at,
+                  decision, decided_at, confirmed_class, narrative, narrative_locale,
+                  strengths_text, next_steps_json, clinical_note, retake_json,
+                  ai_score, ai_class, ai_scoring_version, draft_saved_at, created_at, updated_at,
+                  approved_at, signer_name, signer_registration_no, signer_specialty,
+                  signer_organisation, revoked_at, revoked_reason)
+           -- unique (screening_id, attempt); one row per review *attempt*, append-only, so
+           -- release-and-reclaim and retake cycles keep their history and a signed row is never
+           -- mutated after signing. reviewer_id is ON DELETE SET NULL: cascading a doctor's
+           -- deletion would delete a signed clinical opinion -- which is also why the signer's
+           -- name, registration number, specialty and organisation are *snapshotted* here at
+           -- approval rather than read back through the join (SCREENING_SPEC §7.5).
 report_shares(id, screening_id, token_hash, expires_at, revoked_at, views, last_viewed_at, created_at)
            -- token_hash = SHA-256 of the link token (SCREENING_SPEC §7)
 characteristics(id, child_id, version, answers_json, created_by, created_at)
@@ -284,6 +315,25 @@ status_reports(id, child_id, created_by, audience, period_start, period_end, con
 specialist_directory(id, user_id?, name, type, address, phone, lat, lng, division, is_sample)
 notifications(id, user_id, kind, payload_json, read_at, created_at)
 audit_log(id, actor_id, child_id, action, resource, at)   -- resource: a kind ("profile") or kind:id ("grant:12")
+
+-- password reset by SMS code (§3.1) and campaign messages (§17)
+otp_challenges(id, token, purpose[password_reset], user_id?, phone_hash, reference_no?, attempts,
+               expires_at, verified_at?, reset_token_hash?, reset_expires_at?, consumed_at?, created_at)
+               -- token = what the client sees; user_id NULL = a decoy for a number with no account
+               -- the phone number itself is never stored, only its SHA-256
+campaigns(id, kind[informative|promotional], source_name, title_bn, title_en, body_bn, body_en,
+          sms_text_bn, sms_text_en, audience[everyone|district], district?, roles, send_sms,
+          status[draft|sending|sent|cancelled], created_by, created_at, started_at?, finished_at?)
+          -- sms_text_* are separate from body_*: a Bangla SMS segment holds 70 characters, not 160
+campaign_recipients(id, campaign_id, user_id, notified_at?, sms_state, sms_reference_no?,
+                    sms_status_code?, sms_sent_at?, sms_report_at?)
+          -- unique (campaign_id, user_id): the idempotency guarantee. sms_state is queued|sent|
+          -- failed|delivered|undelivered|cancelled, or why it was skipped (§17.4)
+sms_consent_events(id, user_id, channel[informative|promotional|both], action[opt_in|opt_out],
+                   source[settings|signup|sms_stop|admin], detail_json, at)   -- append-only
+applink_events(id, kind[sms_inbound|subscription_notification|delivery_report], status_code?,
+               subscriber_hash?, forwarded_ip_hash?, payload_json, received_at)
+               -- every AppLink callback, with the number redacted (§17.7)
 ```
 
 ## 16. API (companion)
@@ -311,4 +361,108 @@ POST /children/{id}/status-reports · GET /status-reports/{id}
 GET /activities?goal&age
 GET /notifications · POST /notifications/{id}/read · POST /notifications/read-all
 Admin: POST /admin/specialists · GET /admin/specialists · PATCH /admin/specialists/{id} {is_active} · POST /admin/users/{id}/temporary-password · GET /admin/audit
+```
+
+---
+
+## 17. Campaign messages
+
+An admin writes one notice; it reaches everyone it targets **in the app**, and additionally by
+**SMS** the subset who agreed to it and can be reached. Built in B-OTP/campaigns; the API lives
+in `app/routers/campaigns.py` with the work in `app/core/campaigns.py`.
+
+### 17.1 Why two channels on one record
+
+The AppLink app is registered for Banglalink only (019/014), roughly a fifth of Bangladeshi
+mobile numbers. SMS alone would silently miss most users, so the in-app notification is the real
+channel and SMS is an addition. One record also means a notice is never written twice, and the
+admin sees the honest reach: *"1,240 in-app, 62 by SMS"*.
+
+### 17.2 What a campaign is
+
+`kind` is `informative` or `promotional`, and decides which consent applies. `source_name` is
+shown to the reader, so a vetted public-health notice is never mistaken for Shohojatri's own.
+Title and body exist in both languages (CLAUDE.md §6); the SMS text is a **separate** pair of
+fields, because a Bangla SMS is UCS-2 and holds 70 characters per segment rather than 160 — the
+same words rarely work in both places. The composer shows the live segment count.
+
+Content is Shohojatri's own announcements plus public-health or awareness events we curate and
+vet. There is no third-party ad inventory.
+
+### 17.3 Audience
+
+`everyone` or `district`, plus the roles to notify (default `["parent"]`). A district campaign
+matches `users.district` exactly; a user with **no district gets nationwide campaigns only**,
+never a district one, because we do not know where they are. District is optional, asked in
+Settings, and never blocks anything. Deactivated users are not targeted.
+
+### 17.4 Consent
+
+Two independent opt-ins, **both off until the user turns them on** (`PUT /me/sms-preferences`).
+Agreeing to useful information is not agreeing to promotion. Consent is stored as timestamps,
+not flags, with every change appended to `sms_consent_events`, because "did this person agree,
+and when" is a question we may have to answer.
+
+A **STOP** text to the shortcode (en `stop`/`off`/`cancel`/`unsub`/`unsubscribe`, bn `বন্ধ`/`না`,
+matched on the first word) sets `users.sms_stopped_at`, which **overrides both opt-ins** however
+the switches are left. Turning either switch back on in Settings clears it, since that is the one
+screen where the user can see what they are agreeing to.
+
+Eligibility is decided in one place (`app/core/sms_consent.py`) and the reason an SMS was not
+sent is kept on the recipient row: `skipped_no_phone`, `skipped_not_banglalink`,
+`skipped_no_consent`, `skipped_stopped`, `skipped_not_requested`.
+
+### 17.5 Sending
+
+`preview` is a dry run: it resolves the audience, reports the reach and the segment cost, and
+changes nothing. `send` writes every recipient row and every in-app notification in **one
+transaction** with no external call, so the record of who was told is never half-written; the
+campaign then becomes `sending` (or `sent` when no SMS is due).
+
+SMS goes out through `send-sms-batch`, which the admin UI calls in a loop until `remaining` is 0.
+**There is no scheduler in this app and the API sleeps when idle**, so a background task would be
+killed mid-send with no record of where it stopped. A batch is resumable, shows real progress,
+and never spends money while nobody is watching. Each batch is at most `SMS_BATCH_SIZE`, paced at
+`SMS_PER_SECOND` (AppLink rejects bursts with E1318) and stopped by our own `SMS_DAILY_CAP` or by
+AppLink's E1319.
+
+Consent is **re-checked at batch time**, so someone who opts out between `send` and the batch is
+skipped. Idempotency comes from the unique `(campaign_id, user_id)` plus the rule that sending
+only ever moves a row *out of* `queued`: a repeated `send` is refused (`campaign_not_draft`) and a
+repeated batch re-sends nothing. `cancel` drops queued messages; already-sent ones cannot be
+recalled, and the UI says so.
+
+### 17.6 Delivery reports
+
+AppLink calls `POST /sms/delivery-reports`, matched on the `referenceNo` we stored, moving that
+one row to `delivered` or `undelivered`. A report for an unknown reference is recorded and
+ignored, and a late report cannot resurrect a row we never sent.
+
+### 17.7 The three webhooks
+
+`POST /sms/inbound`, `/sms/subscription-notifications`, `/sms/delivery-reports`. They are
+unauthenticated and AppLink signs nothing, so:
+
+- the only check available is a secret in the URL registered in AppLink's dashboard (`?k=…`);
+  without `APPLINK_WEBHOOK_SECRET` set, all three answer **404** — an endpoint that cannot tell a
+  real callback from a forged one is better switched off;
+- a bad or missing secret gets 404 rather than 403, so a guess does not confirm the endpoint
+  exists;
+- any body is accepted and acknowledged with `200 {"statusCode": "S1000"}`, because AppLink
+  retries anything else;
+- the stored payload has the subscriber's number redacted to `tel:88*********78` (CLAUDE.md §11),
+  keeping a hash so the same number can be recognised across events;
+- **a payload may only append an event row, move a delivery state, or withdraw SMS consent.** It
+  never verifies a phone, grants access, changes a password or creates a session. Acting on STOP
+  is safe precisely because the only direction available is off.
+
+### 17.8 API
+
+```
+GET/POST /admin/campaigns · GET/PATCH/DELETE /admin/campaigns/{id}
+POST /admin/campaigns/{id}/preview|send|send-sms-batch|cancel
+PUT /me/sms-preferences {informative?, promotional?, district?}
+GET /districts                                    (codes by division; names in the catalogue)
+POST /sms/inbound · /sms/subscription-notifications · /sms/delivery-reports   (AppLink, ?k=secret)
+POST /auth/password-reset/request|verify|complete                             (§3.1)
 ```

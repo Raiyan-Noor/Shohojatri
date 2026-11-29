@@ -151,7 +151,6 @@ type TaskUpload = components["schemas"]["TaskUpload"];
 type TaskSlug = components["schemas"]["TaskOut"]["task"];
 type FixtureTask = TaskSlug | "joint_attention_live";
 export type DemoProfile = "typical" | "elevated" | "noisy";
-type Audience = "parent" | "clinician";
 
 /** One activity's features (never media); the API scores it straight away. */
 export function useUploadTask(screeningId: number) {
@@ -196,13 +195,32 @@ export async function fetchDemoTask(
   return { task: demo.task, upload: demo.upload as TaskUpload };
 }
 
-/** Scores everything and stores the result; the screening becomes read-only. */
-export function useFinalizeScreening(screeningId: number) {
+/**
+ * Scores the AI draft and sends the screening to the panel's queue. `reviewConsent` is the
+ * parent agreeing that a doctor on the panel may read this screening — the API refuses without
+ * it, so this is never a silent default.
+ */
+export function useSubmitScreening(screeningId: number) {
+  const store = useStoreScreening();
+  return useMutation({
+    mutationFn: ({ reviewConsent }: { reviewConsent: boolean }) =>
+      unwrap(
+        api.POST("/api/v1/screenings/{screening_id}/submit", {
+          params: { path: { screening_id: screeningId } },
+          body: { review_consent: reviewConsent },
+        }),
+      ),
+    onSuccess: store,
+  });
+}
+
+/** The parent acts on a doctor's retake request: editable again, answers kept. */
+export function useStartRetake(screeningId: number) {
   const store = useStoreScreening();
   return useMutation({
     mutationFn: () =>
       unwrap(
-        api.POST("/api/v1/screenings/{screening_id}/finalize", {
+        api.POST("/api/v1/screenings/{screening_id}/retake", {
           params: { path: { screening_id: screeningId } },
         }),
       ),
@@ -210,17 +228,62 @@ export function useFinalizeScreening(screeningId: number) {
   });
 }
 
-export function useScreeningReport(screeningId: number, audience: Audience) {
+/** "Waiting for the doctor": the real queue position, so the copy can be honest. */
+export function usePendingScreening(screeningId: number) {
   return useQuery({
-    queryKey: [...screeningKey(screeningId), "report", audience],
+    queryKey: [...screeningKey(screeningId), "pending"],
+    queryFn: () =>
+      unwrap(
+        api.GET("/api/v1/screenings/{screening_id}/pending", {
+          params: { path: { screening_id: screeningId } },
+        }),
+      ),
+    // A parent watching this screen wants it to move when the doctor does.
+    refetchInterval: 60_000,
+  });
+}
+
+/** The parent's report: the doctor's signed conclusion. No score — there is no field for one. */
+export function useParentReport(screeningId: number) {
+  return useQuery({
+    queryKey: [...screeningKey(screeningId), "report"],
     queryFn: () =>
       unwrap(
         api.GET("/api/v1/screenings/{screening_id}/report", {
-          params: { path: { screening_id: screeningId }, query: { audience } },
+          params: { path: { screening_id: screeningId } },
         }),
       ),
-    // A finalized report never changes.
+    // A signed report never changes; a withdrawal changes the screening's status instead.
     staleTime: Infinity,
+  });
+}
+
+/** The printable "take this to your doctor" sheet. */
+export function useReferralSheet(screeningId: number) {
+  return useQuery({
+    queryKey: [...screeningKey(screeningId), "referral"],
+    queryFn: () =>
+      unwrap(
+        api.GET("/api/v1/screenings/{screening_id}/referral", {
+          params: { path: { screening_id: screeningId } },
+        }),
+      ),
+    staleTime: Infinity,
+  });
+}
+
+/** Score-full, and restricted to the care team's clinicians and the reviewing doctor. */
+export function useClinicalReport(screeningId: number) {
+  return useQuery({
+    queryKey: [...screeningKey(screeningId), "clinical-report"],
+    queryFn: () =>
+      unwrap(
+        api.GET("/api/v1/screenings/{screening_id}/clinical-report", {
+          params: { path: { screening_id: screeningId } },
+        }),
+      ),
+    staleTime: Infinity,
+    retry: false,
   });
 }
 

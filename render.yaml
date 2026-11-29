@@ -36,6 +36,21 @@ services:
       # The Vercel address, e.g. https://shohojatri.vercel.app (no trailing slash).
       - key: PUBLIC_WEB_URL
         sync: false
+      # Banglalink AppLink. Both credentials must be set together or the service refuses to
+      # start; leave both unset until the app is approved, and SMS features stay dark.
+      - key: APPLINK_APPLICATION_ID
+        sync: false
+      - key: APPLINK_PASSWORD
+        sync: false
+      # Render's outbound IPs are shared and change, but AppLink only accepts provisioned ones
+      # (E1303). Set this to a fixed-IP proxy and allowlist that IP (docs/DEPLOY.md).
+      - key: APPLINK_PROXY_URL
+        sync: false
+      # Appended to the webhook URLs registered with AppLink, which carry no signature.
+      - key: APPLINK_WEBHOOK_SECRET
+        generateValue: true
+      - key: REVIEW_CLAIM_HOURS
+        value: "24"
       - key: SEED_DEMO
         value: "true"
       - key: LLM_DAILY_CAP

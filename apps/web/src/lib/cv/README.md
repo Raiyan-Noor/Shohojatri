@@ -16,7 +16,7 @@ SCREENING_SPEC §4.1. The browser turns camera and microphone input into numbers
 
 - Frames are read from an in-memory `<video>` and passed straight to MediaPipe.
 - Audio blocks live only in the worklet's buffers and a 1-s window.
-- Nothing is recorded, stored or uploaded except the numeric `TaskUpload` (`frames`, `markers`, `audio_events`, `device`, `quality`).
+- **One thing leaves the device:** the numeric `TaskUpload` (`frames`, `markers`, `audio_events`, `device`, `quality`). No video or audio is recorded, saved or uploaded — there is no `MediaRecorder` here and no media endpoint on the API (CLAUDE.md rule 3). The reviewing doctor reads the measurements.
 - The camera stays on only inside `/screening/[id]/activities/*`. The `CaptureProvider` there stops every track when the parent leaves or reaches "analysing".
 
 ## Models and WASM

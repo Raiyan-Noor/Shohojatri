@@ -4,7 +4,7 @@ import createNextIntlPlugin from "next-intl/plugin";
 
 import { MODELS_PATH } from "./scripts/mediapipe-assets.mjs";
 
-// Where the Next server reaches FastAPI, e.g. https://shohojatri-api.onrender.com. Read at build
+// Where the Next server reaches FastAPI, e.g. https://api.example.org (the Droplet). Read at build
 // time: rewrites are compiled into the build, so change it → redeploy.
 const apiOrigin = (process.env.API_ORIGIN ?? "http://localhost:8000").replace(/\/+$/, "");
 

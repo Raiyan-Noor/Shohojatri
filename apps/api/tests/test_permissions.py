@@ -45,6 +45,11 @@ SPEC: dict[str, tuple[bool, bool, bool]] = {
     "use:chat": (T, T, T),
     "write:profile": (T, F, F),
     "manage:access": (T, F, F),
+    # Panel review is never granted through ChildAccess: a reviewer has no AccessGrant, and
+    # app/core/reviews.py audits them separately (SCREENING_SPEC §8). These rows exist so the
+    # table stays total and a stray `authorize()` call 403s instead of raising KeyError.
+    "read:screening_review": (F, F, F),
+    "write:screening_review": (F, F, F),
 }
 # What changes when the parent flips the sharing options away from the defaults.
 TEACHER_SHARED = {"read:medications": T, "read:documents": T}  # both ticked

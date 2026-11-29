@@ -5,8 +5,10 @@ import {
   BadgeCheck,
   CircleCheck,
   CirclePause,
+  ClipboardList,
   Hourglass,
   KeyRound,
+  Megaphone,
   Plus,
   type LucideIcon,
 } from "lucide-react";
@@ -32,6 +34,7 @@ export const SPECIALISTS_KEY = ["admin", "specialists"] as const;
 export function SpecialistsAdmin() {
   const t = useTranslations("admin.specialists");
   const tCommon = useTranslations("common");
+  const tCampaigns = useTranslations("admin.campaigns");
   const errorMessage = useErrorMessage();
   const specialists = useQuery({
     queryKey: SPECIALISTS_KEY,
@@ -45,10 +48,16 @@ export function SpecialistsAdmin() {
           <h1 className="m-0 font-display text-h1 font-bold text-text-1">{t("title")}</h1>
           <p className="mt-1 mb-0 text-body text-text-2">{t("subtitle")}</p>
         </div>
-        <Link href="/admin/specialists/new" className={buttonClasses()}>
-          <Plus aria-hidden className="size-5" />
-          {t("add")}
-        </Link>
+        <div className="flex flex-wrap gap-3">
+          <Link href="/admin/campaigns" className={buttonClasses({ variant: "secondary" })}>
+            <Megaphone aria-hidden className="size-5" />
+            {tCampaigns("title")}
+          </Link>
+          <Link href="/admin/specialists/new" className={buttonClasses()}>
+            <Plus aria-hidden className="size-5" />
+            {t("add")}
+          </Link>
+        </div>
       </div>
 
       {specialists.isPending ? (
@@ -86,6 +95,17 @@ function SpecialistCard({ specialist }: { specialist: Specialist }) {
   const queryClient = useQueryClient();
   const [confirmingReset, setConfirmingReset] = useState(false);
 
+  const setPanel = useMutation({
+    mutationFn: (onPanel: boolean) =>
+      unwrap(
+        api.PATCH("/api/v1/admin/specialists/{user_id}", {
+          params: { path: { user_id: specialist.id } },
+          // Only this field is sent, so putting someone on the panel can't change anything else.
+          body: { is_panel_reviewer: onPanel },
+        }),
+      ),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: SPECIALISTS_KEY }),
+  });
   const setActive = useMutation({
     mutationFn: (isActive: boolean) =>
       unwrap(
@@ -108,7 +128,8 @@ function SpecialistCard({ specialist }: { specialist: Specialist }) {
       void queryClient.invalidateQueries({ queryKey: SPECIALISTS_KEY });
     },
   });
-  const error = setActive.error ?? resetPassword.error;
+  const error = setActive.error ?? resetPassword.error ?? setPanel.error;
+  const onPanel = specialist.panel_reviewer_since !== null;
 
   return (
     <Card className={cx("flex h-full flex-col gap-3", !specialist.is_active && "bg-n-50")}>
@@ -146,6 +167,13 @@ function SpecialistCard({ specialist }: { specialist: Specialist }) {
           {format.dateTime(new Date(specialist.created_at), { dateStyle: "medium" })}
         </dd>
       </dl>
+
+      <PanelRow
+        specialist={specialist}
+        onPanel={onPanel}
+        busy={setPanel.isPending}
+        onToggle={() => setPanel.mutate(!onPanel)}
+      />
 
       {resetPassword.data && (
         <TemporaryPasswordReveal
@@ -201,6 +229,59 @@ function SpecialistCard({ specialist }: { specialist: Specialist }) {
         )}
       </div>
     </Card>
+  );
+}
+
+/** Review panel membership and the signing key (SCREENING_SPEC §8).
+ *
+ *  A reviewer needs a registration number: it is printed on every report they sign. */
+function PanelRow({
+  specialist,
+  onPanel,
+  busy,
+  onToggle,
+}: {
+  specialist: Specialist;
+  onPanel: boolean;
+  busy: boolean;
+  onToggle: () => void;
+}) {
+  const t = useTranslations("admin.panel");
+  const format = useFormatter();
+  const canJoin = Boolean(specialist.registration_no);
+
+  return (
+    <div className="flex flex-col gap-2 rounded-md bg-n-50 px-3.5 py-3">
+      <div className="flex flex-wrap items-center gap-2">
+        <ClipboardList aria-hidden className="size-4.5 shrink-0 text-navy" />
+        <b className="text-small text-text-1">{t("title")}</b>
+        {onPanel && specialist.panel_reviewer_since && (
+          <span className="text-caption text-text-2">
+            {t("panelSince", {
+              date: format.dateTime(new Date(specialist.panel_reviewer_since), {
+                dateStyle: "medium",
+              }),
+            })}
+          </span>
+        )}
+      </div>
+
+      {!canJoin && !onPanel && (
+        <p className="m-0 text-caption leading-[1.5] text-text-2">{t("needsRegistration")}</p>
+      )}
+
+      <div className="flex flex-wrap gap-2">
+        <Button
+          variant={onPanel ? "ghost" : "secondary"}
+          size="sm"
+          loading={busy}
+          disabled={!specialist.is_active || (!onPanel && !canJoin)}
+          onClick={onToggle}
+        >
+          {onPanel ? t("removeFromPanel") : t("addToPanel")}
+        </Button>
+      </div>
+    </div>
   );
 }
 

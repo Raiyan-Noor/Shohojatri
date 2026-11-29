@@ -9,7 +9,7 @@ import { AskFab, chatPath } from "@/components/chat/ask-links";
 import { ChildCode } from "@/components/children/child-code";
 import { Avatar } from "@/components/ui/avatar";
 import { buttonClasses } from "@/components/ui/button";
-import { homePathFor, useMe } from "@/lib/auth/session";
+import { careHomePathFor, useMe } from "@/lib/auth/session";
 import { type ChildSummary, useChild, useFormatAge } from "@/lib/children/queries";
 import { cx } from "@/lib/cx";
 import { Link, usePathname } from "@/lib/i18n/navigation";
@@ -46,7 +46,7 @@ export function ChildPage({
   return (
     <div className="flex flex-col gap-6">
       <Link
-        href={homePathFor(me)}
+        href={careHomePathFor(me)}
         className="inline-flex min-h-12 items-center gap-2 self-start font-semibold text-text-link hover:underline"
       >
         <ArrowLeft aria-hidden className="size-5" />

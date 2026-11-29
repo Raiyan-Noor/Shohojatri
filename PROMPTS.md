@@ -261,6 +261,24 @@ Stretch: monthly check-in (§10) reusing the RTN, joint attention and imitation 
 Then extend the seed so Rafi has 3 months of believable logs from parent/teacher/specialist, a prescription, therapy schedule, goals with progress, two check-ins and a filled context — so every tab looks alive in a demo.
 ```
 
+### R1-R8. AI-assisted screening, reviewed and signed by a doctor ✅
+
+Done (docs/CHANGELOG.md, 2026-11-27). R-numbered rather than B16+ because it had to land
+**before** B14: B14 explicitly forbids behaviour, route and API changes, and this changed all
+three. The screening's AI output became a clinician-only draft, a panel doctor now reads the
+measurements beside that draft and signs the report with their name, and the parent never sees a
+number. B13 owned OPEN_QUESTIONS #18 (how a specialist reaches a screening report); this resolved
+most of it.
+
+Activity recording and Ed25519 report signatures were built as part of this and then **cut before
+any real use** — see the changelog entry and OPEN_QUESTIONS #28–#29. CLAUDE.md rule 3 is therefore
+back to its original form and true: nothing but numeric features leaves the device.
+
+**What B14 must carry forward:** the `(reviewer)` route group and its three screens, the parent's
+submit / pending / retake screens, the referral sheet, the admin panel page, and the signature
+block — none of which are in the design handoff. Add them to docs/OPEN_QUESTIONS.md as design
+gaps rather than inventing a look for them.
+
 ### B14. Apply the Claude Design UI ★
 
 ```
@@ -276,7 +294,8 @@ List any design screens that have no matching feature (or vice versa) in docs/OP
 
 ```
 Prepare for the pitch demo:
-- Run every journey end to end in Bangla and English with the seeded accounts: parent screening (demo mode and real camera), reports + share link, results chat, specialists; activation → logs → document → chat → status report; teacher request → parent approval → teacher note → parent "explain"; specialist clinical note; admin creates specialist.
+- Run every journey end to end in Bangla and English with the seeded accounts: parent screening (demo mode and real camera) → submit → pending → doctor review → signed result, reports + referral sheet + share link, results chat, specialists; activation → logs → document → chat → status report; teacher request → parent approval → teacher note → parent "explain"; specialist clinical note; admin creates a specialist and puts them on the review panel.
+- **The real device matrix** (one cheap Android, one iPhone, one laptop): whether MediaPipe loads and holds ~15 fps, whether the camera games are playable one-handed, and whether the measurements survive a cheap front camera. Recording is gone, so `MediaRecorder` is no longer part of this.
 - Add Playwright smoke tests for these journeys (demo mode, LLM mocked).
 - Go through the CLAUDE.md §9 checklist for every feature and fix gaps.
 - Accessibility pass (keyboard, labels, contrast), performance pass (MediaPipe lazy load, bundle size).

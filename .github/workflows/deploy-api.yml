@@ -1,0 +1,53 @@
+# Tests the API, then deploys it to the Droplet (docs/DEPLOY.md). The web app deploys itself
+# on Vercel. Repository secrets:
+#   DROPLET_HOST         the Droplet's IPv4 address
+#   DROPLET_SSH_KEY      private half of the CI key; the Droplet pins its public half to deploy.sh
+#   DROPLET_KNOWN_HOSTS  `ssh-keyscan -t ed25519 <ip>`, so CI never trusts an unseen host key
+name: Deploy API
+
+on:
+  push:
+    branches: [main]
+    # Only API changes redeploy the API, as on Render (buildFilter).
+    paths:
+      - apps/api/**
+      - deploy/droplet/**
+      - .github/workflows/deploy-api.yml
+  workflow_dispatch:
+
+# A second push waits for the first deploy rather than cancelling it halfway.
+concurrency:
+  group: deploy-api
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/api
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: uv sync --locked
+      - run: uv run pytest -q
+
+  deploy:
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - name: Deploy over SSH
+        env:
+          DROPLET_HOST: ${{ secrets.DROPLET_HOST }}
+          DROPLET_SSH_KEY: ${{ secrets.DROPLET_SSH_KEY }}
+          DROPLET_KNOWN_HOSTS: ${{ secrets.DROPLET_KNOWN_HOSTS }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$DROPLET_SSH_KEY" > ~/.ssh/id_ed25519
+          chmod 600 ~/.ssh/id_ed25519
+          printf '%s\n' "$DROPLET_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          # No command: the key's forced command on the Droplet is deploy.sh.
+          ssh -T -o BatchMode=yes deploy@"$DROPLET_HOST"

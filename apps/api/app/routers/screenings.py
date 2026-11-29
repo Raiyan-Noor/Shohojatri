@@ -1,5 +1,11 @@
-"""Screening: start, consent, questionnaire, activity uploads and finalize (SCREENING_SPEC §2-§6,
-API §10)."""
+"""Screening: start, consent, questionnaire, activity uploads and submission for review
+(SCREENING_SPEC §2-§6, §8, API §10).
+
+`finalize` is gone. Submitting scores the **AI draft** — never shown to the parent — and puts
+the screening in the panel's shared queue; what the parent eventually sees is a doctor's signed
+conclusion. Nothing here returns a score: `ScreeningOut` has no `result` field and
+`ScreeningSummary` has no `score`, so a leak would have to be added deliberately.
+"""
 
 from typing import Annotated, Any
 
@@ -10,8 +16,17 @@ from app.ai.answer_mapper import map_other_answer
 from app.core.dates import age_in_months, today_bd
 from app.core.deps import CurrentUser, DbSession
 from app.core.errors import ApiError
+from app.core.notifications import notify
 from app.core.permissions import ChildAccess, Need, authorize, require_child_access
 from app.core.questionnaire import load_questionnaire
+from app.core.report_builder import build_pending
+from app.core.reviews import (
+    approved_review,
+    latest_review,
+    open_review,
+    panel_reviewers,
+    queue_rows,
+)
 from app.core.screening_results import (
     CALIBRATION,
     VARIANT_TASKS,
@@ -25,6 +40,7 @@ from app.core.screening_results import (
 )
 from app.core.screenings import (
     CONSENT_VERSIONS,
+    CURRENT_CONSENT_VERSION,
     ScreeningReader,
     ScreeningWriter,
     age_notice,
@@ -33,10 +49,19 @@ from app.core.screenings import (
     progress,
     require_editable,
     require_in_progress,
+    require_submitted,
     shown_items,
 )
-from app.models import Child, Screening, ScreeningAnswer, ScreeningStatus, ScreeningTask
+from app.models import (
+    Child,
+    NotificationKind,
+    Screening,
+    ScreeningAnswer,
+    ScreeningStatus,
+    ScreeningTask,
+)
 from app.models.base import utcnow
+from app.schemas.reports import PendingReportOut
 from app.schemas.screenings import (
     AnswerOut,
     AnswerRequest,
@@ -48,6 +73,7 @@ from app.schemas.screenings import (
     OtherMappingOut,
     ScreeningOut,
     ScreeningSummary,
+    SubmitScreeningRequest,
     TaskOut,
     TaskUpload,
 )
@@ -56,7 +82,7 @@ from app.scoring.calibration import FALLBACK
 from app.scoring.config import load_config
 from app.scoring.items import NOT_SURE, OTHER, Item
 from app.scoring.names import TaskName
-from app.scoring.results import RiskResult, skipped
+from app.scoring.results import skipped
 
 router = APIRouter(tags=["screenings"])
 
@@ -110,9 +136,26 @@ def get_screening(reader: ScreeningReader) -> ScreeningOut:
     return _screening_out(reader.screening, reader.access.child)
 
 
+@router.get("/screenings/{screening_id}/pending", operation_id="getPendingScreening")
+def get_pending(reader: ScreeningReader, db: DbSession) -> PendingReportOut:
+    """What the "waiting for the doctor" screen shows. The queue position is the real one,
+    oldest first: review latency is the new product risk and the copy has to be honest."""
+    screening = reader.screening
+    require_submitted(screening)
+    position = None
+    review = latest_review(screening)
+    if review is not None and review.claimed_at is None:
+        ids = [row.id for row in queue_rows(db)]
+        position = ids.index(review.id) + 1 if review.id in ids else None
+    return build_pending(screening, reader.access.child, position)
+
+
 @router.delete("/screenings/{screening_id}", operation_id="deleteScreening")
 def delete_screening(writer: ScreeningWriter, db: DbSession) -> OkResponse:
-    """The consent promise: the parent can delete a screening at any time, answers included."""
+    """The consent promise: the parent can delete a screening at any time, answers and
+    measurements included — even one a doctor is in the middle of reviewing.
+
+    """
     db.delete(writer.screening)
     db.commit()
     return OkResponse()
@@ -274,10 +317,17 @@ def skip_task(task: TaskSlug, writer: ScreeningWriter, db: DbSession) -> TaskOut
     return _task_out(row)
 
 
-@router.post("/screenings/{screening_id}/finalize", operation_id="finalizeScreening")
-def finalize_screening(writer: ScreeningWriter, db: DbSession) -> ScreeningOut:
-    """Scores the questionnaire and every stored task, combines them (§6) and stores the
-    result. Activities are optional: with none, the result rests on the answers (§1)."""
+@router.post("/screenings/{screening_id}/submit", operation_id="submitScreeningForReview")
+def submit_screening(
+    body: SubmitScreeningRequest, writer: ScreeningWriter, db: DbSession
+) -> ScreeningOut:
+    """Scores the questionnaire and every stored task, combines them (§6) and stores the result
+    as the **AI draft**, then puts the screening in the panel's shared queue.
+
+    Activities are optional: with none, the draft rests on the answers alone (§1). What is *not*
+    optional is the parent's consent for a doctor to look — that consent is what stands in for an
+    access grant, so it is recorded here with the version of the text that was shown.
+    """
     screening = writer.screening
     require_editable(screening)
     missing = first_unanswered(screening)
@@ -285,11 +335,52 @@ def finalize_screening(writer: ScreeningWriter, db: DbSession) -> ScreeningOut:
         raise ApiError(
             409, "questionnaire_incomplete", detail={"item_id": missing.id if missing else None}
         )
+    if not body.review_consent:
+        raise ApiError(409, "review_consent_required")
+    if screening.consent_version != CURRENT_CONSENT_VERSION:
+        raise ApiError(409, "consent_outdated", detail={"version": CURRENT_CONSENT_VERSION})
+
+    now = utcnow()
     result = score_screening(screening, load_config())
     screening.result_json = result.model_dump(mode="json")
     screening.scoring_version = result.scoring_version
-    screening.status = ScreeningStatus.finalized
-    screening.finalized_at = utcnow()
+    screening.finalized_at = now
+    screening.submitted_at = now
+    screening.review_consent_at = now
+    screening.review_consent_version = screening.consent_version
+    screening.status = ScreeningStatus.submitted
+    review = open_review(db, screening)
+    db.flush()
+    for reviewer in panel_reviewers(db):
+        # No child name: an unclaimed screening in the queue is metadata only.
+        notify(
+            db,
+            reviewer.id,
+            NotificationKind.screening_in_queue,
+            review_id=review.id,
+            age_months=screening.age_months,
+        )
+    db.commit()
+    return _screening_out(screening, writer.access.child)
+
+
+@router.post("/screenings/{screening_id}/retake", operation_id="startRetake")
+def start_retake(writer: ScreeningWriter, db: DbSession) -> ScreeningOut:
+    """The parent acts on a doctor's retake request: the screening becomes editable again with
+    every answer kept, and only the flagged activities are done over."""
+    screening = writer.screening
+    if screening.status is not ScreeningStatus.retake_requested:
+        raise ApiError(409, "retake_not_requested", detail={"status": screening.status.value})
+    review = latest_review(screening)
+    flagged = set((review.retake_json or {}).get("tasks") or []) if review else set()
+    for row in list(screening.tasks):
+        if row.task in flagged:
+            screening.tasks.remove(row)
+    screening.status = ScreeningStatus.in_progress
+    screening.submitted_at = None
+    screening.finalized_at = None
+    screening.result_json = None
+    screening.scoring_version = None
     db.commit()
     return _screening_out(screening, writer.access.child)
 
@@ -359,7 +450,12 @@ def _answer_out(item: Item, answer: ScreeningAnswer) -> AnswerOut:
 
 
 def _summary(screening: Screening) -> ScreeningSummary:
+    """No score and no AI class, on any card or any list. The only class here is the doctor's,
+    and only once they have signed."""
     answered, total = progress(screening)
+    signed = approved_review(screening)
+    latest = latest_review(screening)
+    retake = (latest.retake_json or {}) if latest else {}
     return ScreeningSummary(
         id=screening.id,
         child_id=screening.child_id,
@@ -370,10 +466,13 @@ def _summary(screening: Screening) -> ScreeningSummary:
         questionnaire_completed_at=screening.questionnaire_completed_at,
         created_at=screening.created_at,
         finalized_at=screening.finalized_at,
+        submitted_at=screening.submitted_at,
+        approved_at=screening.approved_at,
         answered=answered,
         total=total,
-        score=result.get("score") if (result := screening.result_json) else None,
-        risk_class=result.get("risk_class") if result else None,
+        confirmed_class=signed.confirmed_class if signed else None,
+        doctor_name=signed.signer_name if signed else None,
+        retake_tasks=list(retake.get("tasks") or []),
     )
 
 
@@ -402,5 +501,4 @@ def _screening_out(screening: Screening, child: Child) -> ScreeningOut:
         ],
         answers=[_answer_out(by_id[a.item_id], a) for a in screening.answers if a.item_id in by_id],
         tasks=[_task_out(row) for row in screening.tasks],
-        result=RiskResult.model_validate(screening.result_json) if screening.result_json else None,
     )

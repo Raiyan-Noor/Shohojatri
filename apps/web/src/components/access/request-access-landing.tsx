@@ -7,7 +7,7 @@ import { AppShell } from "@/components/app/app-shell";
 import { RequireUser } from "@/components/auth/gates";
 import { buttonClasses } from "@/components/ui/button";
 import { StateView } from "@/components/ui/state-view";
-import { homePathFor, useMe } from "@/lib/auth/session";
+import { careHomePathFor, homePathFor, useMe } from "@/lib/auth/session";
 import { Link } from "@/lib/i18n/navigation";
 
 /** Target of a Child ID QR code: teachers and specialists land on their request box with the
@@ -18,7 +18,7 @@ export function RequestAccessLanding({ code }: { code: string }) {
     <RequireUser
       returnTo={`/request-access${query}`}
       redirectFor={(me) =>
-        me.role === "teacher" || me.role === "specialist" ? `${homePathFor(me)}${query}` : null
+        me.role === "teacher" || me.role === "specialist" ? `${careHomePathFor(me)}${query}` : null
       }
     >
       <AppShell>

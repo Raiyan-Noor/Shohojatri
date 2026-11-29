@@ -12,11 +12,11 @@ import { useRouter } from "@/lib/i18n/navigation";
 import { useDemoMode } from "@/lib/screening/demo";
 import {
   fetchDemoTask,
-  useFinalizeScreening,
+  useSubmitScreening,
   useScreening,
   useUploadTask,
 } from "@/lib/screening/queries";
-import { resultPath, TASK_GAME } from "@/lib/screening/results";
+import { pendingPath, TASK_GAME } from "@/lib/screening/results";
 import { resumePath } from "@/lib/screening/rules";
 
 import { TASK_ICONS } from "./screening-icons";
@@ -38,7 +38,8 @@ const MIN_STEP_MS = 650;
 const pause = (ms: number) => new Promise((resolve) => window.setTimeout(resolve, ms));
 
 /** Demo mode (SCREENING_SPEC §9): replays a recorded sample session for every game through the
- *  same upload and finalize endpoints as the camera, with a short "analysing" view. */
+ *  same upload and submit endpoints as the camera, with a short "analysing" view. Every report
+ *  from a demo run is marked as one, so it can never be mistaken for a real screening. */
 export function DemoRun({ screeningId }: { screeningId: number }) {
   const t = useTranslations("demo.run");
   const tGames = useTranslations("screening.activities.games");
@@ -48,14 +49,14 @@ export function DemoRun({ screeningId }: { screeningId: number }) {
   const { profile } = useDemoMode();
   const screening = useScreening(screeningId);
   const upload = useUploadTask(screeningId);
-  const finalize = useFinalizeScreening(screeningId);
+  const submit = useSubmitScreening(screeningId);
   const [done, setDone] = useState(0);
   const [error, setError] = useState<unknown>(null);
   const started = useRef(false);
   // Steps already uploaded, so "Try again" carries on from where it stopped.
   const progress = useRef(0);
   const uploadTask = upload.mutateAsync;
-  const finalizeScreening = finalize.mutateAsync;
+  const submitScreening = submit.mutateAsync;
 
   const run = useCallback(async () => {
     setError(null);
@@ -67,13 +68,13 @@ export function DemoRun({ screeningId }: { screeningId: number }) {
         progress.current = index + 1;
         setDone(progress.current);
       }
-      await Promise.all([finalizeScreening(), pause(MIN_STEP_MS)]);
+      await Promise.all([submitScreening({ reviewConsent: true }), pause(MIN_STEP_MS)]);
       setDone(STEPS.length);
-      router.replace(resultPath(screeningId));
+      router.replace(pendingPath(screeningId));
     } catch (caught) {
       setError(caught);
     }
-  }, [profile, screeningId, router, uploadTask, finalizeScreening]);
+  }, [profile, screeningId, router, uploadTask, submitScreening]);
 
   const data = screening.data;
   const ready = data?.status === "in_progress" && data.questionnaire_completed_at;

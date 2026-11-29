@@ -9,8 +9,8 @@ if [ "${SEED_DEMO:-false}" = "true" ]; then
   python -m app.seed
 fi
 
-# --proxy-headers + --forwarded-allow-ips: Render's proxy (and Vercel's rewrite before it)
-# terminate TLS, so the client address and scheme come from X-Forwarded-* headers.
+# --proxy-headers + --forwarded-allow-ips: Caddy on the Droplet (and Vercel's rewrite before
+# it) terminate TLS, so the client address and scheme come from X-Forwarded-* headers.
 exec uvicorn app.main:app \
   --host 0.0.0.0 \
   --port "${PORT:-8000}" \

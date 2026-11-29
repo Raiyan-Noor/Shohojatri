@@ -31,7 +31,19 @@
       "newLog": "New entry",
       "editLog": "Edit entry",
       "activate": "Companion profile",
-      "companionChat": "Shohojatri AI"
+      "companionChat": "Shohojatri AI",
+      "forgotPassword": "Forgot password",
+      "adminCampaigns": "Messages",
+      "adminNewCampaign": "New message",
+      "adminCampaign": "Message",
+      "screeningSubmit": "Send to a doctor",
+      "screeningPending": "Waiting for the doctor",
+      "screeningRetake": "Do some activities again",
+      "referralSheet": "Sheet for your doctor",
+      "reviews": "Reviews",
+      "myReviews": "My reviews",
+      "reviewWorkspace": "Review a screening",
+      "adminPanel": "Review panel"
     }
   },
   "common": {
@@ -54,7 +66,11 @@
     "optional": "(optional)",
     "settings": "Settings",
     "close": "Close",
-    "demo": "Demo"
+    "demo": "Demo",
+    "languages": {
+      "bn": "Bangla",
+      "en": "English"
+    }
   },
   "landing": {
     "start": "Get started",
@@ -136,6 +152,33 @@
       "passwordRules": "Use at least 8 characters, including a number.",
       "mismatch": "The two passwords don't match.",
       "contactRequired": "Add an email or a mobile number — at least one."
+    },
+    "forgot": {
+      "title": "Forgot your password?",
+      "subtitle": "We'll text a code to your mobile number.",
+      "phoneLabel": "Mobile number",
+      "phonePlaceholder": "01912 345678",
+      "operatorNote": "Only Banglalink numbers (019 or 014) can receive a code right now.",
+      "chargeNote": "Your mobile operator may charge about 2 BDT for this SMS.",
+      "submit": "Send the code",
+      "backToLogin": "Back to login",
+      "codeTitle": "Type the code",
+      "codeSubtitle": "We sent a code by SMS to {phone}.",
+      "codeLabel": "6-digit code",
+      "verify": "Continue",
+      "resend": "Send a new code",
+      "resendIn": "You can ask for a new code in {seconds, number}s",
+      "expiresIn": "The code works for another {minutes, number}:{seconds, number}",
+      "expired": "This code has run out. Ask for a new one.",
+      "startAgain": "Start again",
+      "passwordTitle": "Set a new password",
+      "passwordSubtitle": "Choose something only you know.",
+      "submitPassword": "Save and continue",
+      "doneTitle": "Your password is changed",
+      "doneSubtitle": "You're logged in on this device. Anywhere else has been logged out.",
+      "continueToApp": "Continue",
+      "unavailableTitle": "SMS codes aren't available",
+      "unavailableHelp": "Contact the Shohojatri team. They'll give you a temporary password, which you then replace with your own."
     }
   },
   "homes": {
@@ -210,7 +253,13 @@
       "questionsDone": "Questions done · games are next",
       "start": "Start a screening",
       "lastResult": "Last screening · {date}",
-      "seeResult": "See the result"
+      "seeResult": "See the result",
+      "waitingForDoctor": "Waiting for the doctor",
+      "inQueue": "In the queue for review",
+      "beingReviewed": "A doctor is reviewing it now",
+      "retakeAsked": "The doctor asked for a few activities again",
+      "retakeAskedHint": "Your answers are kept",
+      "lastResultBy": "Last screening · {date} · {name}"
     },
     "details": {
       "title": "Tell us a little about your child",
@@ -248,22 +297,23 @@
       "title": "Four things before we start",
       "points": {
         "notDiagnosis": {
-          "title": "This is not a diagnosis",
-          "body": "It helps you understand what to do next. Only a specialist can make a diagnosis."
+          "title": "This is a screening, not a diagnosis",
+          "body": "A doctor on our panel will look at it. Only a specialist who examines your child can make a diagnosis."
+        },
+        "doctorReviews": {
+          "title": "A doctor checks it, not a computer alone",
+          "body": "The app measures what happens in the games and prepares a first draft. A doctor on the Shohojatri panel reads it and writes your result."
         },
         "onDevice": {
           "title": "Camera and microphone stay on this device",
-          "body": "Video and sound are never uploaded or saved. Only measurements are kept: numbers like \"turned their head after 1.2 seconds\"."
+          "body": "Picture and sound are never recorded, saved or uploaded. Only measurements are sent: numbers like “turned their head after 1.2 seconds”."
         },
-        "delete": {
-          "title": "Delete it any time",
-          "body": "Your answers, the measurements and the report can all be deleted whenever you want."
-        },
-        "sharing": {
-          "title": "You decide who sees the report",
-          "body": "Only people you allow can see it, like a doctor you have added to your child's care team."
+        "waitForDoctor": {
+          "title": "Your result comes after the doctor signs it",
+          "body": "You will see “waiting for the doctor” first. When it is ready, the report carries the doctor's name, and you decide who else sees it."
         }
       },
+      "deviceNote": "You can also stop after the questions — the doctor then reads your answers alone.",
       "agree": "I have read this and I agree",
       "submit": "Agree and continue",
       "home": "Back to home"
@@ -386,7 +436,17 @@
       "demoCta": "Play the demo games",
       "demoSettings": "Change in settings",
       "ctaContinue": "Continue the games",
-      "privacy": "The camera picture and sound stay on this device and are never sent or recorded. Only measurements (numbers) are sent."
+      "privacy": "The camera picture and sound stay on this device and are never recorded or sent. Only measurements (numbers) are sent, and a doctor on the Shohojatri panel reads those."
+    },
+    "submit": {
+      "title": "Send it to a doctor",
+      "subtitle": "The app has put together what it measured. A doctor on the Shohojatri panel will read it and write your result.",
+      "consentTitle": "A doctor will read this screening",
+      "consentBody": "One doctor on the Shohojatri panel will read the measurements and the app's draft, to write your result. Nobody else sees them, and every time they open your child's screening is recorded.",
+      "consentAgree": "Yes, a panel doctor may review this screening",
+      "consentRequired": "Please tick the box so a doctor can review it.",
+      "submit": "Send to a doctor",
+      "back": "Back to the activities"
     }
   },
   "childId": {
@@ -472,7 +532,8 @@
       "clinical_notes": "a clinical note",
       "goals": "a goal",
       "chat": "the assistant",
-      "other": "the record"
+      "other": "the record",
+      "screening_review": "a screening review"
     }
   },
   "access": {
@@ -513,7 +574,11 @@
       "access_request_approved": "The parent approved your request — you can now see {child}'s profile",
       "access_request_declined": "The parent declined your request for {code}",
       "log_added": "{author} ({authorRole}) added a note about {child}",
-      "log_digest": "{count, number} new notes about {child} today from the care team"
+      "log_digest": "{count, number} new notes about {child} today from the care team",
+      "campaign": "{source}: {title}",
+      "screening_in_queue": "A screening is waiting for review ({age_months, number} months old)",
+      "screening_approved": "{doctor_name} has signed {child_name}'s screening result",
+      "screening_retake_requested": "{doctor_name} has asked for some of {child_name}'s activities again"
     }
   },
   "admin": {
@@ -564,6 +629,106 @@
       "submit": "Create account",
       "done": "Back to the list",
       "addAnother": "Add another"
+    },
+    "campaigns": {
+      "title": "Messages",
+      "subtitle": "Write a notice once; it goes to the app, and by SMS to people who asked for it.",
+      "new": "Write a notice",
+      "empty": "No notices yet.",
+      "backToList": "All notices",
+      "created": "Draft saved",
+      "status": {
+        "draft": "Draft",
+        "sending": "Sending",
+        "sent": "Sent",
+        "cancelled": "Cancelled"
+      },
+      "kindLabel": "Kind",
+      "kind": {
+        "informative": "Useful information",
+        "promotional": "Offer or promotion"
+      },
+      "kindHelp": {
+        "informative": "Goes to people who agreed to useful information.",
+        "promotional": "Goes only to people who agreed to promotions — a separate, smaller group."
+      },
+      "sourceName": "From",
+      "sourceNameHint": "Shown to the reader, e.g. “Shohojatri” or the name of the organisation running the camp.",
+      "titleLabel": "Title ({language})",
+      "bodyLabel": "Message in the app ({language})",
+      "smsLabel": "SMS text ({language})",
+      "smsHint": "Keep it short. Bangla SMS fits 70 characters per message, English 160.",
+      "segments": "{count, number} SMS per person ({characters, number} characters)",
+      "segmentsWarning": "{count, number} SMS per person — each one is charged separately",
+      "audienceLabel": "Who gets it",
+      "audience": {
+        "everyone": "Everyone",
+        "district": "One district"
+      },
+      "districtLabel": "District",
+      "districtHint": "People who haven't set a district won't get this. Use “Everyone” to reach them.",
+      "rolesLabel": "Roles",
+      "role": {
+        "parent": "Parents",
+        "teacher": "Teachers",
+        "specialist": "Specialists"
+      },
+      "sendSms": "Also send as SMS",
+      "sendSmsHint": "Without this it goes to the app only, which reaches everybody.",
+      "save": "Save draft",
+      "delete": "Delete draft",
+      "deleteConfirm": "Delete this draft?",
+      "preview": "Check who gets it",
+      "previewTitle": "Before you send",
+      "reachTargeted": "People targeted",
+      "reachInApp": "Will see it in the app",
+      "reachSms": "Will get an SMS",
+      "reachEstimate": "{count, number} SMS will be sent in total",
+      "skippedTitle": "Not by SMS",
+      "skipped": {
+        "skipped_no_phone": "No mobile number on their account",
+        "skipped_not_banglalink": "Not on Banglalink, so we can't text them",
+        "skipped_no_consent": "Haven't asked for SMS of this kind",
+        "skipped_stopped": "Texted STOP",
+        "skipped_not_requested": "This notice is app-only"
+      },
+      "state": {
+        "queued": "Waiting",
+        "sent": "Sent",
+        "failed": "Failed",
+        "delivered": "Delivered",
+        "undelivered": "Didn't arrive",
+        "cancelled": "Cancelled"
+      },
+      "send": "Send it",
+      "sendConfirm": "Send this notice to {count, number} people? It can't be unsent.",
+      "chargeWarning": "Each SMS may be charged to the person receiving it, so only send what's worth their money.",
+      "sendSmsBatch": "Send the next batch",
+      "sending": "Sent {done, number} of {total, number}",
+      "sendDone": "All sent",
+      "cancel": "Stop sending",
+      "cancelConfirm": "Stop sending? Messages already sent can't be recalled.",
+      "cancelled": "Stopped. {count, number} were not sent.",
+      "smsUnavailableNote": "SMS isn't set up on this deployment, so this notice will go to the app only."
+    },
+    "panel": {
+      "title": "Review panel",
+      "subtitle": "Doctors who review submitted screenings, and what is waiting for them.",
+      "queued": "Waiting for review",
+      "inReview": "Being reviewed",
+      "oldestWait": "Longest wait",
+      "oldestWaitDays": "{days, number} days",
+      "oldestWaitNone": "Nothing waiting",
+      "reviewers": "Panel reviewers",
+      "reviewersEmpty": "Nobody is on the panel yet. A screening sent for review would wait indefinitely.",
+      "noReviewersWarning": "There are screenings waiting and nobody on the panel.",
+      "claimed": "{count, number} open",
+      "approved": "{count, number} signed",
+      "addToPanel": "Add to the review panel",
+      "removeFromPanel": "Remove from the panel",
+      "panelSince": "On the panel since {date}",
+      "needsRegistration": "A registration number is needed before a doctor can join the panel: it is printed on every report they sign.",
+      "onPanel": "On the review panel"
     }
   },
   "errors": {
@@ -609,7 +774,7 @@
     "screening_finalized": "This screening is finished and can't be changed any more.",
     "screening_not_finalized": "The result isn't ready yet. Finish the screening first.",
     "invalid_variant": "That game can't be played that way. Please try again.",
-    "payload_too_large": "This game's recording is too long to send. Please try the game again.",
+    "payload_too_large": "This game's measurements are too large to send. Please try the game again.",
     "length_required": "We couldn't send this game's measurements. Please try again.",
     "share_not_found": "We couldn't find this report. Check the link.",
     "share_revoked": "This link has been closed by the parent.",
@@ -629,7 +794,30 @@
     "log_already_corrected": "This entry already has a correction. Correct the newer one instead.",
     "log_not_explainable": "Only notes from teachers and specialists can be explained.",
     "diagnosis_before_birth": "That date is before your child was born.",
-    "not_a_care_team_specialist": "Choose a specialist who is on this child's care team."
+    "not_a_care_team_specialist": "Choose a specialist who is on this child's care team.",
+    "otp_invalid": "That code doesn't match. Check the SMS and try again.",
+    "otp_expired": "That code has run out. Ask for a new one.",
+    "otp_too_many_attempts": "Too many wrong tries. Ask for a new code.",
+    "otp_daily_limit": "You've asked for 3 codes today. Please try again tomorrow, or contact the Shohojatri team.",
+    "otp_operator_unsupported": "SMS codes only work for Banglalink numbers (019 or 014) right now. Contact the Shohojatri team and they'll give you a temporary password.",
+    "sms_unavailable": "We can't send an SMS at the moment. Please try again later, or contact the Shohojatri team.",
+    "sms_daily_cap_reached": "Today's SMS limit is reached. Carry on tomorrow.",
+    "campaign_not_draft": "This notice has already been sent, so it can't be changed.",
+    "campaign_not_sending": "This notice isn't being sent right now.",
+    "campaign_incomplete": "Fill in every marked field, in both languages, before sending.",
+    "unknown_district": "Pick a district from the list.",
+    "review_consent_required": "Please agree that a doctor may review this screening.",
+    "screening_already_submitted": "This screening has already been sent to a doctor.",
+    "screening_not_submitted": "This screening has not been sent to a doctor yet.",
+    "screening_not_approved": "The doctor has not finished reviewing this screening yet.",
+    "retake_not_requested": "No activities have been asked for again.",
+    "review_already_claimed": "Another reviewer has already taken this one.",
+    "review_claimed_by_other": "Another reviewer is working on this screening.",
+    "review_decided": "This review is finished and can no longer be changed.",
+    "review_withdrawn": "You have released this review.",
+    "not_a_panel_reviewer": "This is only for doctors on the Shohojatri review panel.",
+    "registration_no_required": "A registration number is needed to join the review panel.",
+    "clinician_report_restricted": "The full clinical report is for clinicians. Your own report and the sheet for your doctor are on the result screen."
   },
   "demo": {
     "profiles": {
@@ -639,7 +827,7 @@
     },
     "run": {
       "title": "Looking at the games",
-      "subtitle": "Only measurements are used — no video or sound leaves this device.",
+      "subtitle": "Replayed from a recorded sample session — no camera is used.",
       "calibration": "Eye check",
       "result": "Putting the result together",
       "done": "Done",
@@ -653,15 +841,30 @@
       "body": "For showing Shohojatri without a camera: the games are replayed from a recorded sample session, and the result and reports are labelled “Demo”. This setting is saved on this device only.",
       "toggle": "Use demo mode",
       "profile": "Sample session to replay"
+    },
+    "messages": {
+      "title": "Messages from Shohojatri",
+      "body": "Notices always appear in the app. You can also have them sent as an SMS.",
+      "informative": "Useful information",
+      "informativeHelp": "Screening camps, health days and app updates.",
+      "promotional": "Offers and promotions",
+      "promotionalHelp": "Anything we or a partner would like to promote. Separate on purpose, so you can say yes to one and no to the other.",
+      "chargeNote": "Your mobile operator may charge for each SMS. Both switches are off until you turn them on.",
+      "operatorNote": "SMS works for Banglalink numbers (019 or 014). On any other operator you'll still see everything in the app.",
+      "noPhone": "Add a mobile number to your account to receive SMS.",
+      "stopNote": "You can also text STOP (or বন্ধ) to 21213 at any time to stop every SMS.",
+      "stoppedTitle": "You've stopped SMS",
+      "stoppedBody": "You texted STOP, so we send no SMS. Turning a switch back on starts them again.",
+      "unavailable": "SMS isn't set up yet, so notices come to the app only.",
+      "districtLabel": "Your district",
+      "districtHint": "Only used to show notices about your own area. Leave it empty and you'll get the nationwide ones.",
+      "districtNone": "Not set",
+      "saved": "Saved"
     }
   },
   "results": {
     "title": "{name}'s result",
     "meta": "{name} · {age} · {date}",
-    "gaugeLabel": "Early-signs score",
-    "gaugeMax": "out of 100",
-    "gaugeAria": "Score {value} out of 100",
-    "scoreNote": "The score reflects how many early signs we noticed today, not the chance of having autism.",
     "classes": {
       "low": "Low",
       "moderate": "Moderate",
@@ -683,7 +886,6 @@
       "high": "Many of {name}'s responses were different from what children this age usually do. This is not because of anything you did. The sooner a specialist sees {name}, the sooner support can start.",
       "incomplete": "Too many answers were “Not sure”, and no game could be measured, so we can't give a score this time."
     },
-    "notDiagnosis": "This is not a diagnosis. It helps you decide on the next step.",
     "sections": {
       "meaning": "What this means",
       "noticed": "What we noticed",
@@ -729,10 +931,18 @@
       "soon": "Coming soon",
       "parentReport": "Open my report (print or PDF)",
       "doctorReport": "Open the doctor report",
-      "home": "Back to home"
+      "home": "Back to home",
+      "referral": "Sheet for your doctor (print or PDF)"
     },
     "reportNo": "Shohojatri screening · Report no. {no}",
-    "demoBanner": "Demo: the games were replayed from a recorded sample session, not measured from {name}."
+    "demoBanner": "Demo: the games were replayed from a recorded sample session, not measured from {name}.",
+    "doctorTitle": "Checked by a doctor",
+    "doctorNote": "{name} on the Shohojatri panel read the measurements and wrote this result.",
+    "doctorFindings": "What the doctor saw",
+    "doctorStrengths": "What the doctor noted as going well",
+    "noScore": "Shohojatri does not give your child a number. What you see is the doctor's own conclusion.",
+    "narrativeLang": "The doctor wrote this in {language}.",
+    "reviewedOn": "Reviewed on {date}"
   },
   "resultsChat": {
     "back": "Back to the result",
@@ -905,7 +1115,12 @@
       "questions": "What I want to ask the doctor",
       "tagline": "Shohojatri — beside you as your child grows",
       "onlineTitle": "Full report online",
-      "onlineBody": "Make a share link from the result page to add a QR code here."
+      "onlineBody": "Make a share link from the result page to add a QR code here.",
+      "verdict": "The doctor's conclusion",
+      "strengths": "Going well",
+      "nextSteps": "What to do now",
+      "aboutTitle": "How this report was made",
+      "about": "A parent answered a questionnaire about {name} and guided them through short camera activities, measured on their own device. Shohojatri prepared a draft from those measurements; the doctor named below read it, wrote the findings and signed this report. It is a screening, not a diagnosis."
     },
     "clinician": {
       "title": "Developmental screening report",
@@ -974,7 +1189,7 @@
       "itemsNote": "Illustrative item set ({version}), not a validated instrument. “Concern” marks answers scored toward concern. Free-text answers are shown verbatim and were confirmed by the parent.",
       "note": "Parent's note",
       "activities": "Activity metrics",
-      "activitiesSub": "Derived on the device from guided camera activities. No video or audio was stored.",
+      "activitiesSub": "Short camera activities, measured on the parent's device. No video is recorded.",
       "taskStatus": {
         "ok": "Measured",
         "low": "Low quality",
@@ -1047,7 +1262,17 @@
         "noise": "Background noise {value} dBFS",
         "trials": "{count} valid trials"
       },
-      "gamesCounted": "{games} of {total} activities counted{lowCoverage, select, true {; under 80% of items scorable} other {}}"
+      "gamesCounted": "{games} of {total} activities counted{lowCoverage, select, true {; under 80% of items scorable} other {}}",
+      "gaugeLabel": "Early-signs score (draft)",
+      "gaugeMax": "out of 100",
+      "gaugeAria": "Draft score {value} out of 100",
+      "scoreNote": "This score is Shohojatri's internal draft. It is never shown to the parent, who sees the reviewing doctor's conclusion instead.",
+      "draftTitle": "The app's draft",
+      "draftNote": "Clinician only. This is what the scoring engine produced before review.",
+      "verdictTitle": "The reviewing doctor's conclusion",
+      "agrees": "Agrees with the draft",
+      "overrides": "Overrides the draft ({from} → {to})",
+      "clinicalNote": "Clinical note (not shown to the parent)"
     },
     "shared": {
       "intro": "{name}'s parent shared this report with you through Shohojatri. It is read-only.",
@@ -1063,6 +1288,18 @@
       "add": "Add a QR code",
       "addHint": "Makes a link to the doctor report that stays open for 30 days.",
       "scan": "Scan to open the online report"
+    },
+    "referral": {
+      "title": "For your doctor — {name}",
+      "copy": "Screening summary, signed",
+      "intro": "Please take this sheet to the appointment. It carries the reviewing doctor's conclusion, the parent's answers and how well each activity could be captured.",
+      "noScore": "This sheet deliberately leaves out Shohojatri's internal score and its per-activity working. A clinician with access to the child's record can see the full clinical report in the app.",
+      "answers": "The parent's answers",
+      "capture": "How the activities were captured",
+      "method": "Method",
+      "methodBody": "Shohojatri extracts numeric features from short camera activities in the browser and combines them with a 20-item parent questionnaire. The output is a draft for a clinician; a doctor on the Shohojatri panel confirms or overrides it and writes the findings. The instrument is an early proof of concept and is not yet validated in Bangladesh.",
+      "limitations": "Limitations",
+      "back": "Back to the result"
     }
   },
   "activities": {
@@ -1658,6 +1895,241 @@
       "month_summary": "Summarise {name}’s language, social play and sleep over the last month",
       "open_concerns": "What are the open concerns right now?",
       "status_report": "Make a status report for {name}"
+    }
+  },
+  "districts": {
+    "barguna": "Barguna",
+    "barishal": "Barishal",
+    "bhola": "Bhola",
+    "jhalokati": "Jhalokati",
+    "patuakhali": "Patuakhali",
+    "pirojpur": "Pirojpur",
+    "bandarban": "Bandarban",
+    "brahmanbaria": "Brahmanbaria",
+    "chandpur": "Chandpur",
+    "chattogram": "Chattogram",
+    "coxs-bazar": "Cox's Bazar",
+    "cumilla": "Cumilla",
+    "feni": "Feni",
+    "khagrachhari": "Khagrachhari",
+    "lakshmipur": "Lakshmipur",
+    "noakhali": "Noakhali",
+    "rangamati": "Rangamati",
+    "dhaka": "Dhaka",
+    "faridpur": "Faridpur",
+    "gazipur": "Gazipur",
+    "gopalganj": "Gopalganj",
+    "kishoreganj": "Kishoreganj",
+    "madaripur": "Madaripur",
+    "manikganj": "Manikganj",
+    "munshiganj": "Munshiganj",
+    "narayanganj": "Narayanganj",
+    "narsingdi": "Narsingdi",
+    "rajbari": "Rajbari",
+    "shariatpur": "Shariatpur",
+    "tangail": "Tangail",
+    "bagerhat": "Bagerhat",
+    "chuadanga": "Chuadanga",
+    "jashore": "Jashore",
+    "jhenaidah": "Jhenaidah",
+    "khulna": "Khulna",
+    "kushtia": "Kushtia",
+    "magura": "Magura",
+    "meherpur": "Meherpur",
+    "narail": "Narail",
+    "satkhira": "Satkhira",
+    "jamalpur": "Jamalpur",
+    "mymensingh": "Mymensingh",
+    "netrokona": "Netrokona",
+    "sherpur": "Sherpur",
+    "bogura": "Bogura",
+    "chapai-nawabganj": "Chapai Nawabganj",
+    "joypurhat": "Joypurhat",
+    "naogaon": "Naogaon",
+    "natore": "Natore",
+    "pabna": "Pabna",
+    "rajshahi": "Rajshahi",
+    "sirajganj": "Sirajganj",
+    "dinajpur": "Dinajpur",
+    "gaibandha": "Gaibandha",
+    "kurigram": "Kurigram",
+    "lalmonirhat": "Lalmonirhat",
+    "nilphamari": "Nilphamari",
+    "panchagarh": "Panchagarh",
+    "rangpur": "Rangpur",
+    "thakurgaon": "Thakurgaon",
+    "habiganj": "Habiganj",
+    "moulvibazar": "Moulvibazar",
+    "sunamganj": "Sunamganj",
+    "sylhet": "Sylhet"
+  },
+  "divisions": {
+    "barishal": "Barishal",
+    "chattogram": "Chattogram",
+    "dhaka": "Dhaka",
+    "khulna": "Khulna",
+    "mymensingh": "Mymensingh",
+    "rajshahi": "Rajshahi",
+    "rangpur": "Rangpur",
+    "sylhet": "Sylhet"
+  },
+  "pending": {
+    "title": "Waiting for the doctor",
+    "subtitle": "{name}'s screening has gone to a doctor on the Shohojatri panel.",
+    "queued": "In the queue",
+    "queuedPosition": "Number {position, number} in the queue",
+    "inReview": "A doctor is reviewing it now",
+    "wait": "Most reviews finish within a few days. We will send you a notification the moment it is ready.",
+    "noSla": "We cannot promise an exact time, because a real doctor reads every screening.",
+    "sentOn": "Sent on {date}",
+    "whatHappens": "What happens next",
+    "steps": {
+      "one": "A doctor on the panel opens your child's measurements and the app's draft.",
+      "two": "They write the result in their own words and sign it.",
+      "three": "You get a notification, and the report then carries their name."
+    },
+    "home": "Back to home",
+    "retakeTitle": "The doctor has asked for some activities again",
+    "retakeCta": "See what they asked for"
+  },
+  "retake": {
+    "title": "Please do a few activities again",
+    "subtitle": "The doctor could not tell clearly from what was sent. All your answers are kept — only the activities below need doing again.",
+    "reasonTitle": "What the doctor wrote",
+    "tasks": "Activities to do again",
+    "start": "Do them again",
+    "later": "I will do it later",
+    "home": "Back to home",
+    "doctor": "Asked by {name}"
+  },
+  "signature": {
+    "title": "Reviewed and signed by",
+    "registrationNo": "Registration no. {no}",
+    "signedOn": "Signed on {date}",
+    "notSigned": "Not yet signed",
+    "withdrawn": "Dr {name} withdrew this report on {date}. A new review is in progress.",
+    "withdrawnReason": "Reason: {reason}"
+  },
+  "review": {
+    "nav": "Reviews",
+    "navChildren": "My children",
+    "queueTitle": "Screenings waiting for review",
+    "queueSubtitle": "Oldest first. Claim one to see the child's details and the measurements.",
+    "queueEmpty": "Nothing is waiting. Thank you.",
+    "queueEmptyHint": "New screenings appear here as parents submit them.",
+    "mineTitle": "My reviews",
+    "mineEmpty": "You have not reviewed anything yet.",
+    "openMine": "My reviews",
+    "backToQueue": "Back to the queue",
+    "age": "{age} old",
+    "waiting": {
+      "today": "Submitted today",
+      "waiting": "Waiting {days, number} days",
+      "overdue": "Waiting {days, number} days"
+    },
+    "urgency": {
+      "today": "New",
+      "waiting": "Waiting",
+      "overdue": "Overdue"
+    },
+    "attempt": "Attempt {n, number}",
+    "activities": "{count, number} activities",
+    "demo": "Demo run",
+    "claimedByOther": "Another reviewer has this one.",
+    "claim": "Claim and review",
+    "claiming": "Claiming…",
+    "claimLost": "Another reviewer claimed it first. Here is what is still waiting.",
+    "claimExpires": "Your claim lasts {hours, number} more hours",
+    "claimExpiringSoon": "Your claim expires in {hours, number} hours — finish or release it.",
+    "release": "Release it back to the queue",
+    "releaseTitle": "Release this screening?",
+    "releaseBody": "It goes back to the queue for another reviewer. Your draft is kept for the record, but you will not be able to open it again.",
+    "releaseConfirm": "Release it",
+    "releaseCancel": "Keep reviewing",
+    "privacy": "You can see this child's name and age only while you hold this review. Every time you open it is recorded, and the parent can see that you did.",
+    "childTitle": "The child",
+    "draftPanel": {
+      "title": "The app's draft",
+      "subtitle": "What the scoring engine produced. Use it as evidence, not as the answer.",
+      "open": "Open the full draft",
+      "close": "Close the draft"
+    },
+    "verdict": {
+      "title": "Your conclusion",
+      "classLabel": "Level of concern",
+      "classHint": "What you conclude, whether or not it matches the draft.",
+      "narrative": "What you saw, in your own words",
+      "narrativeHint": "The parent reads this. Say what you observed and what it means for them.",
+      "narrativeCount": "{count, number} of {max, number} characters, at least {min, number}",
+      "narrativeLocale": "Language you are writing in",
+      "templates": "Start from a template",
+      "templatesHint": "Edit it — a template on its own is not a review.",
+      "strengths": "What went well (optional)",
+      "strengthsHint": "Strengths are shown beside the concerns.",
+      "nextSteps": "What the parent should do now",
+      "nextStepsHint": "The ready-made steps render in the parent's own language. Your own words show as written.",
+      "addStep": "Add your own step",
+      "removeStep": "Remove",
+      "stepPlaceholder": "e.g. Arrange a hearing test before the assessment",
+      "clinicalNote": "Clinical note",
+      "clinicalNoteHint": "Not shown to the parent, ever. For the care team and for your own record.",
+      "saved": "Saved · just now",
+      "saving": "Saving…",
+      "saveFailed": "Could not save your draft. It is still on this screen — try again.",
+      "sign": "Review and sign",
+      "incomplete": "Pick a level, write your findings and add at least one next step.",
+      "retake": "Ask for activities again"
+    },
+    "templates": {
+      "low": {
+        "one": "I have gone through the measurements from the activities. {name} responded to their name and made eye contact, followed the pointing hand, and copied the actions. Nothing concerning stood out today. Keep enjoying everyday play, and screen again in three to six months, or sooner if you are worried.",
+        "two": "The activities were captured well. Responses to name, pointing and imitation were all age-appropriate. The questionnaire answers raise nothing that needs follow-up now. Please come back if anything changes.",
+        "three": "The measurements show good social responses, and there is nothing in your answers that concerns me at this age. Watch the usual milestones and screen again in a few months."
+      },
+      "moderate": {
+        "one": "I have gone through the measurements from the activities. {name} responded to their name some of the time and made brief eye contact. Following a pointing hand was inconsistent. Several of your answers describe the same pattern. Many children catch up in these areas, but please talk to a child doctor within about a month and show them this report.",
+        "two": "Some early signs show up in the measurements: delayed response to name and limited imitation. Other areas looked age-appropriate. Please see a child doctor within a month.",
+        "three": "The measurements show a mixed picture. I would like a child doctor to look at {name} within the next month, and a hearing check would be sensible first."
+      },
+      "elevated": {
+        "one": "I have gone through the measurements from the activities. {name} did not turn when called in most trials, and eye contact was brief. They looked at the pointing hand rather than where it pointed, and did not copy the actions. Together with your answers, I consider the level of developmental concern here to be significant, and a specialist assessment in person is needed in the next few weeks.",
+        "two": "Several early signs are clear in the measurements: absent response to name, no following of a point, and no imitation. Please arrange a developmental assessment with a specialist in the next few weeks. Early support makes a real difference.",
+        "three": "The activities show reduced social responses across the board, with reasonable capture quality. I recommend a specialist developmental assessment soon, and a hearing test alongside it."
+      },
+      "high": {
+        "one": "I have gone through the measurements from the activities. {name} did not respond to their name in any trial, eye contact was very limited, there was no following of a pointing hand and no imitation. Your answers describe the same picture at home. Please arrange a developmental assessment with a specialist as soon as you can. None of this is because of anything you did, and early support makes a real difference.",
+        "two": "Many early signs show clearly in the measurements. I recommend a specialist developmental assessment without delay, and a hearing test as part of it. Please do not wait for a referral letter if a specialist can be reached directly.",
+        "three": "The measurements show consistently reduced social communication responses. Please see a developmental specialist as soon as possible. Support that starts early helps most."
+      }
+    },
+    "signSheet": {
+      "title": "Sign this report",
+      "subtitle": "This is exactly what the parent will see.",
+      "signatureTitle": "It will be signed as",
+      "confirm": "I have reviewed the measurements and this is my assessment",
+      "sign": "Sign and send to the parent",
+      "signing": "Signing…",
+      "cancel": "Back to editing"
+    },
+    "retakeSheet": {
+      "title": "Ask for activities again",
+      "subtitle": "The parent redoes only the activities you tick. Their answers are kept.",
+      "tasks": "Which activities",
+      "reason": "What should they do differently?",
+      "reasonHint": "The parent reads this. Be specific and kind — say what to do differently next time.",
+      "submit": "Send the request",
+      "cancel": "Back",
+      "needTask": "Tick at least one activity."
+    },
+    "decided": {
+      "approved": "Signed and sent to the parent.",
+      "retake": "You asked the parent to redo some activities.",
+      "revoke": "Withdraw this report",
+      "revokeTitle": "Withdraw this report?",
+      "revokeBody": "The parent stops seeing the report and is told it was withdrawn. The screening comes back for review. A parent must never see a report change silently.",
+      "revokeReason": "Why are you withdrawing it?",
+      "revokeConfirm": "Withdraw it",
+      "revokeCancel": "Keep it"
     }
   }
 }

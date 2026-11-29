@@ -10,7 +10,7 @@
     "typecheck": "next typegen && tsc --noEmit && tsc --noEmit -p src/sw",
     "format": "prettier --write .",
     "gen:api": "openapi-typescript http://localhost:8000/openapi.json --default-non-nullable false -o src/lib/api/schema.d.ts",
-    "test:cv": "node --experimental-strip-types --no-warnings --test src/lib/cv/cv.test.ts"
+    "test:cv": "node --experimental-strip-types --no-warnings --test \"src/lib/**/*.test.ts\""
   },
   "dependencies": {
     "@hookform/resolvers": "^5.9.1",

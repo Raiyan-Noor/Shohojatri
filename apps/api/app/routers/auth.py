@@ -4,7 +4,7 @@ from typing import Annotated
 from fastapi import APIRouter, Cookie, Request, Response, status
 from sqlalchemy import select
 
-from app.core import rate_limit
+from app.core import password_reset, rate_limit
 from app.core.accounts import check_new_password, validated_contact
 from app.core.config import get_settings
 from app.core.deps import DbSession, UserPendingPasswordChange
@@ -29,6 +29,11 @@ from app.schemas.users import (
     ChangePasswordRequest,
     LoginRequest,
     OkResponse,
+    PasswordResetCompleteRequest,
+    PasswordResetRequest,
+    PasswordResetStarted,
+    PasswordResetVerified,
+    PasswordResetVerifyRequest,
     SignupRequest,
     UserOut,
 )
@@ -114,6 +119,43 @@ def logout(db: DbSession, response: Response, refresh_token: RefreshCookie = Non
     revoke_refresh_token(db, refresh_token)
     clear_auth_cookies(response)
     return OkResponse()
+
+
+@router.post("/password-reset/request", operation_id="requestPasswordReset")
+def request_password_reset(
+    body: PasswordResetRequest, request: Request, db: DbSession
+) -> PasswordResetStarted:
+    """Sends a reset code by SMS. Banglalink numbers only (COMPANION_SPEC §3.1).
+
+    The answer is the same whether or not the number has an account, so this never reveals who
+    is registered.
+    """
+    challenge = password_reset.request_reset(db, rate_limit.client_ip(request), body.phone)
+    return PasswordResetStarted(
+        reset_id=challenge.token,
+        expires_at=challenge.expires_at,
+        demo_code=challenge.demo_code,
+    )
+
+
+@router.post("/password-reset/verify", operation_id="verifyPasswordReset")
+def verify_password_reset(
+    body: PasswordResetVerifyRequest, request: Request, db: DbSession
+) -> PasswordResetVerified:
+    verified = password_reset.verify_code(
+        db, rate_limit.client_ip(request), body.reset_id, body.otp
+    )
+    return PasswordResetVerified(reset_token=verified.reset_token, expires_at=verified.expires_at)
+
+
+@router.post("/password-reset/complete", operation_id="completePasswordReset")
+def complete_password_reset(
+    body: PasswordResetCompleteRequest, db: DbSession, response: Response
+) -> UserOut:
+    """Sets the new password and signs the user in on this device."""
+    user = password_reset.complete_reset(db, body.reset_id, body.reset_token, body.new_password)
+    start_session(db, response, user)
+    return UserOut.model_validate(user)
 
 
 @router.post("/change-password", operation_id="changePassword")

@@ -1,5 +1,383 @@
 # Changelog
 
+## Hosting: Render → DigitalOcean Droplet (2026-11-29)
+
+- The API and Postgres move to one DigitalOcean Droplet in Singapore (`deploy/droplet/`): Caddy
+  for HTTPS in front of the API, Postgres in a container, no ports open except 22/80/443. The web
+  app stays on Vercel; only its `API_ORIGIN` changes.
+- Why: the Droplet's IPv4 is fixed, so Banglalink AppLink can allowlist it directly. That removes
+  the ~$19/month fixed-IP proxy Render needed, and the demo API no longer sleeps or loses its
+  free database after 30 days. About $7/month with weekly backups.
+- `setup.sh` (one-time, as root), `init-env.sh` (secrets generated once), `set-env.sh` (change
+  one value, secrets read without echo), `deploy.sh` (pull `main`, rebuild, wait for health),
+  `backup.sh` (nightly `pg_dump`, 14 days).
+- `.github/workflows/deploy-api.yml`: tests the API, then deploys over SSH with a key the Droplet
+  pins to `deploy.sh` alone.
+- Caddy trusts `X-Forwarded-For` from its caller (`trusted_proxies`), or every visitor would share
+  Vercel's address and one login rate limit.
+- `.claude/settings.json` denies `doctl … delete` and volume/database removal over SSH, so
+  Claude Code can run the server but can't destroy it.
+- No application code changed; only comments that named Render. `render.yaml` stays until the
+  cut-over is checked, then goes (`docs/DEPLOY.md`, "Moving off Render").
+- Not yet run against a real Droplet. The compose file validates (`docker compose config`) and
+  the scripts parse (`sh -n`). The stack hasn't been started locally, because Docker Desktop
+  wasn't running.
+
+## Doctor workspace follow-ups (2026-11-27)
+
+- The app's draft opens in a scrolling popup (`Sheet size="wide"`) so it no longer pushes the
+  doctor's verdict down the page.
+- Panel reviewers get a **My children** link in the header (care-team home: request access by Child
+  ID, approved children). Child-page back links and Child ID QR codes use `careHomePathFor()`, not
+  the review queue.
+- The "not a diagnosis" banner is gone from the verdict form, the sign-sheet preview, the parent's
+  result, report and referral sheet (`NotDiagnosis` component and `results.notDiagnosis` strings
+  deleted), and the disclaimer sentences from the doctor's starter templates and seeded narratives.
+  CLAUDE.md rule 1 now binds the app and its AI, not the signing doctor. Consent, report footer and
+  chatbot disclaimers are unchanged.
+- Seeded signed verdicts (Dr. Tanvir Ahmed) are in English, `narrative_locale = en`.
+
+## R1–R8 — AI-assisted screening, reviewed and signed by a doctor (2026-11-27)
+
+The screening module used to end with the app telling a parent a number. It now ends with a
+**named doctor's signed conclusion**. The AI prepares the evidence; a clinician decides.
+
+- The scoring engine's output became a **draft assessment for the doctor** — never shown to the
+  parent, and enforced by type rather than by filtering.
+- A doctor on the Shohojatri panel claims a submitted screening from a shared queue, reads the
+  measurements beside that draft, confirms or overrides the level of concern, writes the findings
+  in their own words and **signs** the report.
+- Until that happens the parent's result is **Pending**.
+- The signature is the doctor's name, registration number, specialty and organisation,
+  snapshotted at approval. That is the whole claim: a named clinician took responsibility.
+
+The app's claim shrank to something defensible — *it gathers structured evidence and drafts an
+assessment* — while every judgement a parent sees has a clinician behind it.
+
+### Two things were built here and then cut
+
+Being straight about this, because the history will show the code and because both decisions are
+worth keeping a record of.
+
+**Activity recording.** The first version of this work recorded a short clip of each camera
+activity and uploaded it for the reviewing doctor to watch: a pluggable blob store (Postgres
+`BYTEA` by default, S3/R2 with hand-rolled SigV4 behind it), an audited ranged stream, a lazy
+purge job, a `pg_database_size()` guard, a browser `MediaRecorder` fed from a downscaled canvas,
+and an upload queue that held at most one clip beyond the current task. It worked. It was removed
+before any real use, because it inverted CLAUDE.md rule 3 — *raw video and audio never leave the
+device* — and the POC could not honestly keep the replacement promise: the free tier has 1 GB of
+Postgres and no cron, which is roughly forty un-purged screenings and a retention policy nobody
+had agreed with a clinician. Rule 3 is back to its original wording and is simply true again.
+Bringing recording back is a new consent version, paid storage and a device matrix
+(OPEN_QUESTIONS #29).
+
+**Cryptographic report signatures.** The first version also signed every approved report with
+Ed25519 over a versioned canonical payload: per-doctor keypairs sealed with ChaCha20Poly1305
+under a server master key, `payload_json` stored verbatim so verification never rebuilt it, a
+read-aloud key fingerprint, and a public `/verify/{code}` page returning `signature_valid` and
+`report_unchanged` as two separate booleans. Also removed. The server could decrypt every private
+key, so the server could sign on a doctor's behalf — attribution and tamper-evidence, not
+non-repudiation — and a verify page makes a promise a reader hears as much stronger than that. A
+doctor's name, registration number and the date is the honest version of the same claim, and it
+is what ships (OPEN_QUESTIONS #28).
+
+What this cost: the doctor who signs never sees the child, so a measurement that is wrong for a
+reason only a human eye would catch reaches them as a plausible number (SCREENING_SPEC §11). What
+it bought: the consent screen, the specs and the code say the same thing again.
+
+Spec updated: CLAUDE.md §1–§5, §9, §10 (rule 2 rewritten, rule 1 extended to a human author, rule 3
+restored); SCREENING_SPEC §1, §2, §4.1, §5, §6.6, §7, §7.5, §8–§12; COMPANION_SPEC §3.2, §15;
+DEPLOY.md (the review panel). OPEN_QUESTIONS #18 resolved; #25–#29 added.
+
+### Why it is shaped this way
+
+- **"An AI that judges children" is the hardest thing to defend in a pitch**, and the first thing
+  a clinician or a regulator attacks. Narrowing the claim to "we gather evidence and draft an
+  assessment" costs one human in the loop and buys the whole argument.
+- **`app/scoring/` needed zero changes.** The AI draft *is* the old `RiskResult`; it simply
+  stopped being parent-visible. Every scoring test passes untouched, which is the clearest
+  evidence that this is a change of narrative and not of maths.
+- **The score leaked on nine distinct paths**, one of them an LLM prompt. Removing it from a
+  response model is not the same claim as "it is nowhere in the bytes", so the split is enforced
+  by **type**: `ParentReportOut` and `ReferralSheetOut` have no `result` field at all, and
+  `ScreeningSummary` has no `score`. `tests/test_no_score_leaks.py` then walks every
+  parent-reachable surface and scans it recursively by key **and** by value — the value scan is
+  what catches a score that reappears under an innocent name. It caught one while being written:
+  the referral sheet was carrying `items[].concern`, the AI's per-item weight, which is why
+  `ReferralItem` now exists as its own model.
+- **A panel reviewer gets their own dependency, not a seat in the permission matrix.** Adding a
+  `Holder.reviewer` column would grow the matrix across all 16 needs, 14 of them `False`, and make
+  one correct dict cell the only thing between a reviewer and the whole child record. A real
+  `AccessGrant` with a `review` scope is concretely broken: `Holder(grant.scope.value)` raises,
+  `active_grant()` does not filter on scope so every child endpoint would pick it up, and
+  `GET /children` joins grants with no scope filter — the child would appear on the reviewer's
+  home with a profile read logged. Instead `resolve_access()` keeps returning `None` for them, so
+  **every existing `/children/{id}` route 404s with no code change and no new rows**, and the
+  reviewer's reach is bounded structurally by which routes opt in.
+- **The parent's submit-time `review_consent` is what stands in for an access grant.** It is
+  required (409 `review_consent_required`), stored with the version of the text that was shown,
+  and it authorises exactly one screening-scoped, claim-expiring, parent-visible read.
+
+### API
+
+- **State machine.** `ScreeningStatus` goes from two values to five: `in_progress` → `submitted` →
+  `in_review` → `approved`, plus `retake_requested`. `finalized` is **deleted**, not kept as an
+  alias — keeping it would leave two "the parent can see something" states forever and make every
+  guard ambiguous. `finalized_at` keeps its column name (it feeds `report_no`) and now means "when
+  the AI draft was scored"; `submitted_at`, `approved_at`, `review_consent_at` and
+  `review_consent_version` are new. The enum needed no DDL: the original migration emitted
+  `sa.Enum(..., native_enum=False)` with no `create_constraint`, so the column is a bare
+  `VARCHAR(16)` with no CHECK to drop.
+- **`POST /screenings/{id}/submit`** replaces `finalize`. It scores the draft, records the parent's
+  `review_consent`, refuses an older consent version, opens a review row with an `ai_*` snapshot
+  and notifies the panel. `POST /screenings/{id}/retake` lets the parent act on a doctor's request:
+  editable again, every answer kept, only the flagged activities cleared.
+- **Consent is now `screening-consent-3`**, still exactly four points. Version 2 was the recording
+  consent and is **retired, not reused**: a version number that once promised clips would be
+  uploaded must never be shown to a parent again. `CONSENT_VERSIONS` lists 1 and 3.
+- **`screening_reviews` is one row per review *attempt*,** append-only, so release-and-reclaim and
+  retake cycles keep their history and a signed row is never mutated. `reviewer_id` is
+  `ON DELETE SET NULL`, not the repo's usual CASCADE: cascading a doctor's deletion would delete a
+  signed clinical opinion — which is also why the signer's name, registration number, specialty
+  and organisation are **snapshotted onto the row at approval** rather than read back through the
+  join. The report names the right clinician forever, whatever happens to the account.
+- **`app/routers/reviews.py`**: shared queue (oldest first), `mine`, claim, release, draft
+  autosave, approve, retake, withdraw, and `GET /admin/panel`. An **unclaimed** row exposes queue
+  metadata only — no child name and no AI class, because showing the class would let reviewers
+  cherry-pick the easy cases and it is child data. The Child ID code appears in no review payload
+  at all.
+- **Claiming is atomic.** `render.yaml` sets `WEB_CONCURRENCY: 2` — two workers with no shared
+  state, so an in-process lock would be wrong. `UPDATE … WHERE reviewer_id IS NULL` plus a
+  `rowcount` check is correct on Postgres without `SELECT FOR UPDATE` and fine on SQLite. Claims
+  expire after 24 hours and are *stolen* rather than taken over: the old attempt is released,
+  keeping its half-written draft, and a fresh one is claimed. Without that, a reviewer who claims
+  and vanishes blocks a parent forever.
+- **Withdrawal.** `POST /reviews/{id}/withdraw` (the signing doctor or an admin) sets `revoked_at`
+  + `revoked_reason` and puts the screening back in review. The parent report and the share page
+  both show it: a parent must see a withdrawal, never a silently changed report.
+- **Three report models, three endpoints.** `?audience=` is gone: a defaulted argument that decides
+  whether a 0-100 score is in the payload is one mistake away from a parent seeing it.
+  `GET /report` (parent), `GET /referral` (the printable "for your doctor" sheet) and
+  `GET /clinical-report` (clinicians and the reviewing doctor only; 403
+  `clinician_report_restricted` otherwise). `GET /share/{token}` now renders the **parent** report
+  — it used to render the clinician report, which put the score on the public internet behind
+  nothing but a link.
+- **The LLM prompt** (`ai/results_chat.py`, `results_explainer-3`) now carries the doctor's verdict
+  and no draft at all — no score, class bands, floors, confidence or component points. The prompt
+  text itself says "You do not have a score" and tells the model what to say when asked for one.
+  Not even the doctor's name goes in: that is on the signature block, where it cannot be
+  misattributed.
+- Admin: `PATCH /admin/specialists/{id}` gains `is_panel_reviewer` (both fields are optional now,
+  so deactivating cannot silently de-panel) and requires a registration number first — it is
+  printed on every report they sign.
+- **Seed** creates three screenings: Rafi's, reviewed and signed; a signed Low one for the "no
+  concern" path; and one waiting in the queue, so a doctor logging in at a pitch has something to
+  claim. They go through the real review flow rather than being written straight into the table,
+  so seeding exercises the state machine and the signer snapshot.
+- One migration (`a1c7e4b90d31`), which carries the review table and the signer columns.
+  `alembic check` reports no drift from the models. No new dependencies.
+
+### Web
+
+- **New routes**: `(parent)/screening/[id]/submit`, `/submitted` (pending), `/retake`;
+  `(reports)/screenings/[id]/referral`; a separate **`(reviewer)`** group with the queue, "my
+  reviews" and the workspace — separate from `(specialist)` because it needs `AppShell wide`
+  (doctors review on a laptop) while the specialist home stays mobile-first, and because the panel
+  check belongs in exactly one gate; and `(admin)/admin/panel`.
+- **The reviewer's workspace** renders the **existing `clinician-report.tsx`** as its AI-draft
+  panel — 698 lines of exactly the right content, instead of a second draft view built from
+  scratch. By far the largest saving in the change.
+- **`verdict-form.tsx`** has three starter narrative templates per class. They are the single
+  biggest determinant of whether a busy doctor finishes a review, and they are labelled as a
+  starting point, never as the answer. Canned next steps reuse the scoring engine's existing
+  `recommendations.*` keys, so **the most actionable part of the report renders in the parent's own
+  language** and only the free narrative is single-language. A persistent reminder sits above the
+  narrative field: *this is a screening conclusion, not a diagnosis* — CLAUDE.md rule 1 now binds a
+  human author. `sign-sheet.tsx` shows **exactly what the parent will see**, built from the same
+  components the parent's result screen uses, so a doctor cannot sign something they have not read
+  in its final form.
+- **The parent's side**: consent v3, a submit step with the review tick, a pending screen with the
+  real queue position, a retake screen, the approved result, the parent report and the referral
+  sheet. `doctor-signature.tsx` is shared by all of them, so the claim is worded identically
+  everywhere — "reviewed and signed by", never "verified".
+- **`result-parts.tsx` and `use-result-text.ts` became clinician-only.** The gauge, the score, its
+  note, the engine's findings and the confidence band are all the app's working, and the gauge's
+  i18n keys moved to `report.clinician.*`. `lib/screening/results.ts` absorbed the model rename, so
+  no report component changed its imports.
+- Removing `ScreeningOut.result` and `ScreeningSummary.score` broke `pnpm typecheck` in about eight
+  places. **That is the feature working**: each one was fixed by following the error, never
+  silenced with `?.` or a cast.
+- `homePathFor` sends a panel reviewer to `/reviews`, the app shell grows a "Reviews" link with a
+  queue count, and the activity feed labels the new `screening_review` resource — so the parent
+  sees "Dr X reviewed a screening" through the transparency feature that was already built.
+- **i18n:** the `review.*`, `signature.*`, `pending.*` and `admin.panel.*` namespaces are new in
+  both files; `screening.consent`, `screening.submit`, `screening.activities.privacy`,
+  `activities.camera.promise` and `demo.run.subtitle` were rewritten for v3 — the on-device promise
+  is the live copy again. `messages-parity.ts` keeps the two trees identical at compile time.
+  Everything uncertain is listed in `messages/_review.md`, and **every clinical narrative template
+  is flagged for a native-Bangla clinician**, not a translator.
+
+### Tests
+
+- **`test_no_score_leaks.py`** — the highest-value test here. Walks `GET /screenings/{id}`,
+  `/children/{id}/screenings`, `/report`, `/referral`, `/pending`, `/children`, `/children/{id}`,
+  `/share/{token}` **and the dict `ai/results_chat.py` builds**, scanning each recursively by key
+  and by value. It also asserts the mirror image — that the clinician report *does* carry the
+  score — so it cannot pass by the score having vanished entirely.
+- **`test_review_permissions.py`** — a hand-transcribed role × endpoint matrix (like
+  `test_permissions.py`, so a wrong table in the code fails *here*) across parent-owner,
+  parent-other, approved teacher, care-team specialist, panel reviewer, a *different* panel
+  reviewer, a de-panelled one, admin and anonymous. The negative set is the important half: 18
+  child routes, the reports, the chat and share creation. Plus two structural assertions —
+  `resolve_access(db, reviewer, child_id) is None`, and every allowed reviewer call writing exactly
+  one audit row against the right child with a resource that is an id and never a filename.
+- **`test_screening_review.py`** — the state machine as a table: submit under consent v1 → 409;
+  submit twice → 409; submit without consent → 409; claim a claimed review → 409 (raced with two
+  real sessions, to exercise the `rowcount == 0` path); an expired claim is stolen and the old
+  draft kept; release opens attempt+1; a 20-character narrative → 422; approve twice → 409; the
+  retake round trip keeps every answer; withdrawal puts the screening back in review; a parent
+  deleting a claimed screening 404s the reviewer's next call.
+- `test_scoring_*.py` and `test_screening_results.py`'s maths needed **no changes at all**, which
+  is the point. **1238 API tests pass**, up from 1097.
+- Web: `reviews/rules.test.ts` (claim-expiry maths, state → route) alongside the existing CV and
+  SMS maths tests. 15 pass.
+- `scripts/smoke_test.py` now walks **health → login → demo screening → submit → login as the
+  doctor → claim → approve + sign → parent report + referral → share link**, asserting at each step
+  that no score is present and that the queue shows no child name before a claim.
+
+### Verified
+
+- API: `alembic upgrade head`, `alembic check` (no model drift), `python -m app.seed`,
+  `ruff check`, `ruff format --check`, `pytest` — **1238 passed**.
+- Web: `next typegen && tsc --noEmit`, `tsc -p src/sw`, `eslint src` (clean), prettier, the 15 lib
+  tests.
+- Live against a seeded SQLite deployment on `:8078`: `scripts/smoke_test.py` end to end, the
+  parent's `GET /clinical-report` returning 403 `clinician_report_restricted`, and the share link
+  opening signed out with no score.
+- **Not verified:** the reviewer workspace and the new parent screens in a real browser; the
+  **device matrix** (one cheap Android, one iPhone, one laptop) for the camera games;
+  `docker compose up --build`; and anything on Postgres — all of the above ran on SQLite.
+
+## SMS — password reset and campaign messages (Banglalink AppLink) (2026-11-26)
+
+Two features on one integration: a self-serve **password reset by SMS code**, and **campaign
+messages** an admin writes once that reach everyone in the app and, optionally, by SMS.
+
+**Every live AppLink call ships dark.** Without `APPLINK_APPLICATION_ID` and `APPLINK_PASSWORD`
+the app runs exactly as before — the login screen keeps its "contact the team" help text and
+campaigns are delivered in-app only — mirroring how it already runs without `OPENAI_API_KEY`.
+The in-app half of campaigns needs no credentials at all, so it is demoable today.
+
+### Why it is shaped this way
+
+- The app is registered for **Banglalink only** (019/014), roughly a fifth of Bangladeshi mobile
+  numbers, so SMS can never be the only channel for anything.
+- **The subscriber is charged** per message on this registration (~2 BDT, AppLink's DCB
+  mechanism). Every sending path is capped, consented and says so on screen. Whether the OTP
+  charge recurs, and who pays for a campaign SMS, are unresolved — OPEN_QUESTIONS #22–#24 gate
+  the first real message to a parent.
+- Render's outbound IPs are shared and change, but AppLink allowlists callers (`E1303`), so
+  nothing can actually be sent until a fixed-IP proxy is in place (#21).
+
+### API
+
+- **`app/applink/`** — the only place that calls AppLink, following `ai/llm.py`'s pattern.
+  - `client.py`: `request_otp`, `verify_otp`, `send_sms`, `is_configured`. Credentials travel in
+    the JSON body (AppLink uses no tokens). **Failures are read from the body's `statusCode`, not
+    the HTTP status** — a 200 can carry `E1850`. **Nothing is retried**: a retried send charges
+    the subscriber again.
+  - `phone.py` (pure): `operator`, `is_banglalink`, `to_subscriber_id`, `from_subscriber_id`,
+    `redact`. Builds on the existing `normalize_phone`.
+  - `text.py` (pure): GSM-7 vs UCS-2 segment counting. **A Bangla SMS holds 70 characters per
+    segment, not 160**, so two short lines already cost three messages.
+  - `status.py`: every documented code mapped onto our error envelope, with a log level per
+    cause. The provider's own code never reaches the client.
+- **Password reset** (`POST /auth/password-reset/request|verify|complete`, logic in
+  `core/password_reset.py`):
+  - 5-minute code, 3 per number per Bangladesh day, 5 guesses per code, and a repeat request
+    inside 60 seconds returns the same challenge and sends nothing.
+  - Verify and complete are separate calls, so a rejected password cannot burn the code and cost
+    a second charged SMS.
+  - **Unknown numbers get a decoy challenge** — same response, no SMS, and a later verify fails
+    exactly as a wrong code does. The per-number cap counts decoys, or watching which numbers hit
+    it would reveal who is registered. A deactivated account behaves identically.
+  - Non-Banglalink prefixes are refused locally (`otp_operator_unsupported`), before any call.
+  - Completing a reset sets `users.phone_verified_at`, clears `must_change_password` and revokes
+    the user's other sessions, so it is also how someone escapes a lost temporary password.
+- **Campaigns** (`/admin/campaigns`, admin only; logic in `core/campaigns.py`):
+  - `preview` is a dry run. `send` writes every recipient row and in-app notification in one
+    transaction with no external call. SMS then goes out through `send-sms-batch`, which the UI
+    loops until `remaining` is 0 — **there is no scheduler and the API sleeps when idle**, so a
+    background task would die mid-send with no record of where it stopped.
+  - Unique `(campaign_id, user_id)` plus "sending only moves a row out of `queued`" makes the
+    whole thing idempotent: a repeated `send` is refused, a repeated batch re-sends nothing.
+  - Consent is **re-checked at batch time**, so someone who opts out in between is skipped.
+  - Paced at `SMS_PER_SECOND` (AppLink's E1318 is per second) and stopped by `SMS_DAILY_CAP` or
+    by AppLink's E1319.
+  - Skip reasons are kept per recipient, so the admin sees the honest reach rather than one
+    flattering number.
+- **Consent** (`core/sms_consent.py`, `PUT /me/sms-preferences`): two independent opt-ins, both
+  off until the user turns them on, stored as timestamps with every change appended to
+  `sms_consent_events`. `users.sms_stopped_at` overrides both.
+- **Webhooks** (`routers/sms.py`): `/sms/inbound`, `/sms/subscription-notifications`,
+  `/sms/delivery-reports`. Unauthenticated and unsigned, so the gate is a secret in the
+  registered URL and all three answer **404** without `APPLINK_WEBHOOK_SECRET`. Any body is
+  acknowledged with `200 {"statusCode": "S1000"}`; the stored payload has the number redacted.
+  **A payload may only append an event, move a delivery state, or withdraw consent** — a STOP
+  text is the one state change, and it can only ever switch messages off.
+- **`GET /districts`** — the 64 codes by division, for the Settings and audience pickers.
+- `rate_limit.Limit` gained an optional `code`, so the OTP caps report `otp_daily_limit` rather
+  than a generic `rate_limited`.
+- Migration `20261126_39188ca19ec3`: `otp_challenges`, `campaigns`, `campaign_recipients`,
+  `sms_consent_events`, `applink_events`, and five nullable columns on `users`.
+- `httpx` moved from the dev group into the runtime dependencies.
+
+### Web
+
+- **`/forgot-password`** (stepped `number` → `code` → `password` → `done`). The reset id and
+  token live in component state, never the URL. Numeric `one-time-code` field that accepts
+  Bangla digits, a 60-second resend lock matching the server's own window, and the charge note
+  shown **before** a code is sent.
+- The login screen's "Forgot password?" becomes a link only when `client-config` reports
+  `otp_available`; otherwise it keeps today's help text.
+- **Settings → "Messages from Shohojatri"**: the two switches, the district picker (64 districts
+  grouped by division), the charge note, how to text STOP, and the "you texted STOP" state.
+- **Admin → Messages**: list, composer (both languages per channel, with a **live segment count
+  that knows Bangla costs 70 characters per message**), audience and role pickers, the dry-run
+  reach breakdown, and the batch send loop with a cancel.
+- New primitives: `SelectField` (a native select in the existing field frame), `ConfirmSheet`
+  (used instead of `window.confirm`), and `PasswordRules` — extracted from `set-password-form`,
+  which now reuses it.
+- `lib/campaigns/sms-length.ts` mirrors `applink/text.py` for the live counter, with a unit test
+  over the same table as the Python suite. `pnpm test:cv` now covers every `src/lib` test.
+- bn + en strings for every new screen and error state, including 64 district and 8 division
+  names; all flagged in `messages/_review.md` for a native pass.
+
+### Docs
+
+COMPANION_SPEC §3.1 (reset by SMS) and a new §17 (campaign messages), plus §15's data model.
+OPEN_QUESTIONS #15 revised, and new #21 (static IP and webhook authenticity), #22 (the OTP
+charge), #23 (who pays for a campaign SMS), #24 (BTRC rules for promotional SMS). DEPLOY.md
+gained an "SMS and OTP" section with the proxy setup, all three webhook URLs and a
+first-live-test checklist. CLAUDE.md §4/§5 and `render.yaml`.
+
+### Tests
+
+1097 API tests pass. New: `test_applink_client.py` (68 — the status map, body-beats-HTTP-status,
+no-retry, segment maths), `test_otp_reset.py` (42 — decoys, expiry, attempt limits, the
+cooldown, single-use tokens, every provider failure), `test_campaigns.py` (79 — the consent
+matrix, idempotency, targeting, pacing and caps, access control for every role),
+`test_sms_webhooks.py` (58 — the secret, garbage bodies, redaction, STOP, and what a callback
+can never change). `test_forced_password_change.py` now declares the seven new public routes
+deliberately, instead of them silently bypassing the gate.
+
+### Blocked until the app is approved
+
+A real OTP or SMS, the charge model (#22/#23), BTRC's promotional rules (#24), the OTP's digit
+count, the real `statusCode` values, the exact webhook ack body, registering
+`/sms/delivery-reports`, and the IP allowlist entry. Everything above is built and tested behind
+`is_configured()`.
+
 ## B11a — Companion chat, first version (2026-10-17)
 
 A simple first version of the companion chatbot (COMPANION_SPEC §13), ahead of B11. **Left out for now**, as B11 adds them behind the same endpoint and UI: the context engine, embeddings and retrieval, document extraction, suggested-action cards, and the saved status report. The spec's §13 "Built so far" note describes what exists.

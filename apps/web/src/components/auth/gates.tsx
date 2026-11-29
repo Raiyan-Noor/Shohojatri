@@ -63,6 +63,23 @@ export function RequireRole({ role, children }: { role: Role | Role[]; children:
   );
 }
 
+/** The doctor's review workspace. A specialist who is not on the panel goes to their own
+ *  home — the API 404s them anyway, so this only decides what to show. */
+export function RequirePanelReviewer({ children }: { children: ReactNode }) {
+  return (
+    <Gate
+      redirectFor={(me, pathname) => {
+        if (!me) return `/login?next=${encodeURIComponent(pathname)}`;
+        if (me.must_change_password) return homePathFor(me);
+        const onPanel = me.role === "specialist" && me.panel_reviewer_since !== null;
+        return onPanel ? null : homePathFor(me);
+      }}
+    >
+      {children}
+    </Gate>
+  );
+}
+
 /** Login / sign-up: a logged-in user goes straight to their home. */
 export function GuestOnly({ children }: { children: ReactNode }) {
   return <Gate redirectFor={(me) => (me ? homePathFor(me) : null)}>{children}</Gate>;

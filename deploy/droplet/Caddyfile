@@ -1,0 +1,20 @@
+# HTTPS in front of the API. Caddy gets and renews the Let's Encrypt certificate itself, as
+# long as API_DOMAIN's DNS points at this Droplet and ports 80/443 are open.
+{
+	servers {
+		# Requests arrive through Vercel's rewrite, which puts the browser's address in
+		# X-Forwarded-For. Without this, Caddy would replace it with Vercel's address and every
+		# visitor would share one login/sign-up rate limit (app/core/rate_limit.py).
+		# Vercel publishes no fixed ranges, so this trusts any caller: the same as the API's
+		# `--forwarded-allow-ips "*"`, and the same as it was on Render.
+		trusted_proxies static 0.0.0.0/0 ::/0
+	}
+}
+
+{$API_DOMAIN} {
+	encode zstd gzip
+	reverse_proxy api:8000 {
+		# The chat answers with server-sent events; send each chunk as soon as it's written.
+		flush_interval -1
+	}
+}

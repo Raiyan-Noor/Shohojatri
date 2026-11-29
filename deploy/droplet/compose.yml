@@ -1,0 +1,80 @@
+# Production stack on one DigitalOcean Droplet: Caddy (HTTPS) → API → Postgres.
+# Steps: docs/DEPLOY.md. Run from the repository root on the Droplet:
+#   docker compose -f deploy/droplet/compose.yml up -d --build --wait
+# Secrets come from deploy/droplet/.env (made by init-env.sh, never committed).
+name: shohojatri
+
+# Docker keeps container logs forever by default, which eventually fills a small disk.
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "5"
+
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: shohojatri
+      POSTGRES_USER: shohojatri
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in deploy/droplet/.env}
+    # Sized for a 1 GB Droplet shared with the API; the app needs ~10 connections (2 workers).
+    command: ["postgres", "-c", "shared_buffers=128MB", "-c", "max_connections=40"]
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    # No ports: only containers on this compose network can reach Postgres.
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U shohojatri -d shohojatri"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    logging: *logging
+
+  api:
+    build: ../../apps/api
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      ENV: production
+      DATABASE_URL: postgresql://shohojatri:${POSTGRES_PASSWORD}@db:5432/shohojatri
+    depends_on:
+      db:
+        condition: service_healthy
+    # No ports: Caddy is the only way in.
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://localhost:8000/api/v1/health', timeout=4)"
+      interval: 10s
+      timeout: 5s
+      # Migrations and the idempotent seed run before uvicorn starts (scripts/start.sh).
+      start_period: 90s
+      retries: 6
+    logging: *logging
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    environment:
+      API_DOMAIN: ${API_DOMAIN:?set API_DOMAIN in deploy/droplet/.env}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      # The Let's Encrypt certificate and account live here; losing them means re-issuing.
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      api:
+        condition: service_healthy
+    logging: *logging
+
+volumes:
+  pgdata:
+  caddy_data:
+  caddy_config:

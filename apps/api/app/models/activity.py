@@ -18,6 +18,14 @@ class NotificationKind(StrEnum):
     log_added = "log_added"
     # Never stored: how the list shows a day's log_added rows for one child when there are many.
     log_digest = "log_digest"
+    # An admin-sent notice (COMPANION_SPEC §17). Its payload carries the title in both
+    # languages, so it renders in the reader's own without re-reading the campaign.
+    campaign = "campaign"
+    # Panel review (SCREENING_SPEC §8). The reviewer's notification deliberately carries no
+    # child name: an unclaimed screening in the queue shows queue metadata only.
+    screening_in_queue = "screening_in_queue"
+    screening_approved = "screening_approved"
+    screening_retake_requested = "screening_retake_requested"
 
 
 class Notification(Base):

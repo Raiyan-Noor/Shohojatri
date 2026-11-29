@@ -14,10 +14,15 @@ export function passwordIsAcceptable(password: string): boolean {
 
 const BN_DIGITS = "০১২৩৪৫৬৭৮৯";
 
+/** Bangla digits ০-৯ → Latin. Parents type on a Bangla keypad, and an SMS code pasted from a
+ *  Bangla phone can carry them, but the API takes Latin digits only. */
+export function toLatinDigits(value: string): string {
+  return value.replace(/[০-৯]/g, (d) => String(BN_DIGITS.indexOf(d)));
+}
+
 /** Bangladeshi mobile number in any common form (Bangla digits too) → +8801XXXXXXXXX. */
 export function normalizePhone(value: string): string | null {
-  const latin = value.replace(/[০-৯]/g, (d) => String(BN_DIGITS.indexOf(d)));
-  const match = /^(?:\+?880|0)?(1[3-9]\d{8})$/.exec(latin.replace(/[\s\-()]/g, ""));
+  const match = /^(?:\+?880|0)?(1[3-9]\d{8})$/.exec(toLatinDigits(value).replace(/[\s\-()]/g, ""));
   return match ? `+880${match[1]}` : null;
 }
 

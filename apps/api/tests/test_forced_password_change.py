@@ -25,6 +25,20 @@ PUBLIC = {
     ("POST", "/api/v1/auth/logout"),
     # A shared report link is opened without an account (SCREENING_SPEC §7).
     ("GET", "/api/v1/share/{token}"),
+    # Password reset by SMS code (COMPANION_SPEC §3.1). Necessarily unauthenticated: someone who
+    # has forgotten their password cannot log in first, and a user holding a temporary password
+    # that was lost must be able to recover without an admin.
+    ("POST", "/api/v1/auth/password-reset/request"),
+    ("POST", "/api/v1/auth/password-reset/verify"),
+    ("POST", "/api/v1/auth/password-reset/complete"),
+    # AppLink's callbacks (COMPANION_SPEC §17.7). It has no account here; the gate is the secret
+    # in the registered URL, and a payload can only record an event, move a delivery state or
+    # switch someone's messages off.
+    ("POST", "/api/v1/sms/inbound"),
+    ("POST", "/api/v1/sms/subscription-notifications"),
+    ("POST", "/api/v1/sms/delivery-reports"),
+    # The 64 district codes: static reference data the sign-up and Settings pickers need.
+    ("GET", "/api/v1/districts"),
 }
 
 

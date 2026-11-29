@@ -1,23 +1,27 @@
 "use client";
 
-import { FlaskConical, Info, ShieldCheck, Star } from "lucide-react";
+import { FlaskConical, ShieldCheck, Star } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
 
 import { RiskBadge } from "@/components/ui/risk-badge";
 import { ScoreGauge } from "@/components/ui/score-gauge";
 import { cx } from "@/lib/cx";
-import { type Finding, type Report, RISK_ORDER } from "@/lib/screening/results";
+import { type ClinicalReport, type Finding, RISK_ORDER } from "@/lib/screening/results";
 
 import { useResultText } from "./use-result-text";
 
-// Pieces of the parent-facing result (design Results R1-R4), shared by the result screen and
-// the printable parent report.
+// Pieces of the **AI draft**, shared by the clinician report and the reviewer's workspace.
+//
+// These used to be the parent's result screen. They are clinician-only now: the gauge, the
+// 0-100 score and its note, the engine's findings and the confidence band are all the app's
+// working, and the parent sees the reviewing doctor's conclusion instead (verdict-parts.tsx).
 
 type ClassKey = "low" | "moderate" | "elevated" | "high";
 
 /** Gauge + class badge, or nothing when there is no score (nothing was scorable). */
-export function ResultGauge({ report, width = 240 }: { report: Report; width?: number }) {
-  const t = useTranslations("results");
+export function ResultGauge({ report, width = 240 }: { report: ClinicalReport; width?: number }) {
+  const t = useTranslations("report.clinician");
+  const tResults = useTranslations("results");
   const format = useFormatter();
   const { score, risk_class: level } = report.result;
   if (score == null || level == null) return null;
@@ -33,12 +37,12 @@ export function ResultGauge({ report, width = 240 }: { report: Report; width?: n
       maxLabel={t("gaugeMax")}
       ariaLabel={`${t("gaugeLabel")}: ${t("gaugeAria", { value: format.number(score) })}`}
       width={width}
-      badge={<RiskBadge level={level} label={t(`classes.${level}`)} size="lg" />}
+      badge={<RiskBadge level={level} label={tResults(`classes.${level}`)} size="lg" />}
     />
   );
 }
 
-export function useHeadline(report: Report) {
+export function useHeadline(report: ClinicalReport) {
   const t = useTranslations("results");
   const level = report.result.risk_class as ClassKey | null;
   const name = report.child.name;
@@ -49,7 +53,7 @@ export function useHeadline(report: Report) {
   };
 }
 
-export function DemoBanner({ report }: { report: Report }) {
+export function DemoBanner({ report }: { report: ClinicalReport }) {
   const t = useTranslations("results");
   if (!report.is_demo) return null;
   return (
@@ -60,17 +64,7 @@ export function DemoBanner({ report }: { report: Report }) {
   );
 }
 
-export function NotDiagnosis({ className }: { className?: string }) {
-  const t = useTranslations("results");
-  return (
-    <p className={cx("m-0 flex items-start gap-2 font-semibold text-blue-ink", className)}>
-      <Info aria-hidden className="mt-1 size-4.5 shrink-0" />
-      {t("notDiagnosis")}
-    </p>
-  );
-}
-
-export function FindingRows({ report, findings }: { report: Report; findings: Finding[] }) {
+export function FindingRows({ report, findings }: { report: ClinicalReport; findings: Finding[] }) {
   const t = useTranslations("results");
   const text = useResultText(report);
   if (findings.length === 0) return <p className="m-0 text-text-2">{t("noticedEmpty")}</p>;
@@ -100,7 +94,7 @@ export function FindingRows({ report, findings }: { report: Report; findings: Fi
   );
 }
 
-export function StrengthList({ report }: { report: Report }) {
+export function StrengthList({ report }: { report: ClinicalReport }) {
   const text = useResultText(report);
   return (
     <ul className="m-0 flex list-none flex-col gap-2.5 rounded-lg bg-leaf-50 p-4 print:[print-color-adjust:exact]">
@@ -120,7 +114,7 @@ export function StrengthList({ report }: { report: Report }) {
 }
 
 /** The class's recommendation, any red-flag or hearing advice, then a gentle everyday step. */
-export function useNextSteps(report: Report): string[] {
+export function useNextSteps(report: ClinicalReport): string[] {
   const t = useTranslations("results");
   const text = useResultText(report);
   return [
@@ -129,7 +123,13 @@ export function useNextSteps(report: Report): string[] {
   ];
 }
 
-export function ConfidenceNote({ report, compact = false }: { report: Report; compact?: boolean }) {
+export function ConfidenceNote({
+  report,
+  compact = false,
+}: {
+  report: ClinicalReport;
+  compact?: boolean;
+}) {
   const t = useTranslations("results.confidence");
   const text = useResultText(report);
   const level = report.result.confidence;

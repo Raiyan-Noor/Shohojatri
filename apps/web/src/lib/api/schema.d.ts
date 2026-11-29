@@ -21,6 +21,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/districts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Districts
+         * @description The 64 district codes by division, for the Settings picker and the campaign audience.
+         *
+         *     Static reference data, so it needs no auth. The names are in the message catalogue under
+         *     `districts.*` in both languages (CLAUDE.md §6).
+         */
+        get: operations["listDistricts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/client-config": {
         parameters: {
             query?: never;
@@ -106,6 +129,66 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/auth/password-reset/request": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Request Password Reset
+         * @description Sends a reset code by SMS. Banglalink numbers only (COMPANION_SPEC §3.1).
+         *
+         *     The answer is the same whether or not the number has an account, so this never reveals who
+         *     is registered.
+         */
+        post: operations["requestPasswordReset"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/password-reset/verify": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Verify Password Reset */
+        post: operations["verifyPasswordReset"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/password-reset/complete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Complete Password Reset
+         * @description Sets the new password and signs the user in on this device.
+         */
+        post: operations["completePasswordReset"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/change-password": {
         parameters: {
             query?: never;
@@ -141,6 +224,29 @@ export interface paths {
         patch: operations["updateMe"];
         trace?: never;
     };
+    "/api/v1/me/sms-preferences": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Update Sms Preferences
+         * @description The user's own control over campaign messages (COMPANION_SPEC §17).
+         *
+         *     Both channels start off. Turning either on also clears an earlier STOP, since this is the
+         *     one screen where the user can see what they are agreeing to.
+         */
+        put: operations["updateSmsPreferences"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/specialists": {
         parameters: {
             query?: never;
@@ -172,7 +278,13 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        /** Update Specialist */
+        /**
+         * Update Specialist
+         * @description Both fields are optional, so deactivating an account cannot silently de-panel it.
+         *
+         *     A reviewer needs a registration number before they can join the panel: it is printed on
+         *     every report they sign.
+         */
         patch: operations["updateSpecialist"];
         trace?: never;
     };
@@ -190,6 +302,117 @@ export interface paths {
          * @description Password reset by hand (OPEN_QUESTIONS #15): there is no self-serve reset in the POC.
          */
         post: operations["issueTemporaryPassword"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/campaigns": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Campaigns */
+        get: operations["listCampaigns"];
+        put?: never;
+        /** Create Campaign */
+        post: operations["createCampaign"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/campaigns/{campaign_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Campaign */
+        get: operations["getCampaign"];
+        put?: never;
+        post?: never;
+        /** Delete Campaign */
+        delete: operations["deleteCampaign"];
+        options?: never;
+        head?: never;
+        /** Update Campaign */
+        patch: operations["updateCampaign"];
+        trace?: never;
+    };
+    "/api/v1/admin/campaigns/{campaign_id}/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Preview Campaign
+         * @description A dry run: resolves the audience and counts the cost. Sends nothing, changes nothing.
+         */
+        post: operations["previewCampaign"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/campaigns/{campaign_id}/send": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Send Campaign */
+        post: operations["sendCampaign"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/campaigns/{campaign_id}/send-sms-batch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Send Sms Batch
+         * @description Sends one paced batch. The admin UI calls this until `remaining` is 0.
+         */
+        post: operations["sendCampaignSmsBatch"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/campaigns/{campaign_id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Cancel Campaign */
+        post: operations["cancelCampaign"];
         delete?: never;
         options?: never;
         head?: never;
@@ -658,9 +881,31 @@ export interface paths {
         post?: never;
         /**
          * Delete Screening
-         * @description The consent promise: the parent can delete a screening at any time, answers included.
+         * @description The consent promise: the parent can delete a screening at any time, answers and
+         *     measurements included — even one a doctor is in the middle of reviewing.
          */
         delete: operations["deleteScreening"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/screenings/{screening_id}/pending": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Pending
+         * @description What the "waiting for the doctor" screen shows. The queue position is the real one,
+         *     oldest first: review latency is the new product risk and the copy has to be honest.
+         */
+        get: operations["getPendingScreening"];
+        put?: never;
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -789,7 +1034,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/screenings/{screening_id}/finalize": {
+    "/api/v1/screenings/{screening_id}/submit": {
         parameters: {
             query?: never;
             header?: never;
@@ -799,11 +1044,103 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Finalize Screening
-         * @description Scores the questionnaire and every stored task, combines them (§6) and stores the
-         *     result. Activities are optional: with none, the result rests on the answers (§1).
+         * Submit Screening
+         * @description Scores the questionnaire and every stored task, combines them (§6) and stores the result
+         *     as the **AI draft**, then puts the screening in the panel's shared queue.
+         *
+         *     Activities are optional: with none, the draft rests on the answers alone (§1). What is *not*
+         *     optional is the parent's consent for a doctor to look — that consent is what stands in for an
+         *     access grant, so it is recorded here with the version of the text that was shown.
          */
-        post: operations["finalizeScreening"];
+        post: operations["submitScreeningForReview"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/screenings/{screening_id}/retake": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start Retake
+         * @description The parent acts on a doctor's retake request: the screening becomes editable again with
+         *     every answer kept, and only the flagged activities are done over.
+         */
+        post: operations["startRetake"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sms/inbound": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Sms Inbound
+         * @description A text sent to our shortcode. The one thing it can do is switch messages off.
+         *
+         *     Acting on STOP is the courteous and expected behaviour, and it is safe here precisely
+         *     because it only ever *removes* consent — a forged payload cannot opt anybody in.
+         */
+        post: operations["smsInbound"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sms/subscription-notifications": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Subscription Notification
+         * @description AppLink's DCB subscription status changing. Recorded only.
+         *
+         *     Deliberately inert: this is the signal that would tell us a verification enrolled someone
+         *     in a charged subscription (OPEN_QUESTIONS #22), and reading it is how we find out, but it
+         *     must never change anything on its own.
+         */
+        post: operations["smsSubscriptionNotification"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/sms/delivery-reports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Delivery Report
+         * @description Whether one campaign SMS arrived. Moves that one recipient row and nothing else.
+         */
+        post: operations["smsDeliveryReport"];
         delete?: never;
         options?: never;
         head?: never;
@@ -817,8 +1154,57 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Get Report */
-        get: operations["getScreeningReport"];
+        /**
+         * Get Parent Report
+         * @description The doctor's signed conclusion. No score — the model has no field for one.
+         */
+        get: operations["getParentReport"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/screenings/{screening_id}/referral": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Referral Sheet
+         * @description "Take this to your doctor." Everything a clinician needs on paper — the verdict, the
+         *     answer table, the capture quality, the signature — minus the AI's numbers.
+         *
+         *     A parent could always print the full clinical report and carry it to an appointment; making
+         *     the score doctor-only would have taken that away, which is a real regression for a parent
+         *     walking into a government hospital. This is the replacement.
+         */
+        get: operations["getReferralSheet"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/screenings/{screening_id}/clinical-report": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Clinical Report
+         * @description Score-full, and therefore restricted: the child's approved care-team specialists, or the
+         *     reviewing doctor. A parent gets 403 and is pointed at the referral sheet.
+         */
+        get: operations["getClinicalReport"];
         put?: never;
         post?: never;
         delete?: never;
@@ -839,8 +1225,8 @@ export interface paths {
         put?: never;
         /**
          * Create Share
-         * @description A read-only link to the doctor report. The token is returned once; only its hash is kept,
-         *     so a leaked database can't open reports.
+         * @description A read-only link to the **parent** report. The token is returned once; only its hash is
+         *     kept, so a leaked database can't open reports.
          */
         post: operations["createReportShare"];
         delete?: never;
@@ -878,10 +1264,204 @@ export interface paths {
         };
         /**
          * Get Shared Report
-         * @description Public: anyone with the link sees the doctor report, read-only, until it expires or the
-         *     parent revokes it. Every open is counted.
+         * @description Public: anyone with the link sees the parent report, read-only, until it expires or the
+         *     parent revokes it. It used to render the clinician report, which put the 0-100 score on the
+         *     public internet. Every open is counted.
          */
         get: operations["getSharedReport"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/reviews/queue": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Queue
+         * @description Oldest first, so nobody waits behind a later submission.
+         */
+        get: operations["listReviewQueue"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/reviews/mine": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Mine */
+        get: operations["listMyReviews"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/reviews/{review_id}/claim": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Claim Review */
+        post: operations["claimReview"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/reviews/{review_id}/release": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Release Review
+         * @description Hands it back to the queue. The ex-reviewer loses the draft and the video immediately;
+         *     the audit rows stay.
+         */
+        post: operations["releaseReview"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/reviews/{review_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Review */
+        get: operations["getReviewDraft"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/reviews/{review_id}/draft": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Save Draft
+         * @description Autosave. Nothing is validated as final here — `approve` does that.
+         */
+        put: operations["saveReviewDraft"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/reviews/{review_id}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Approve Review
+         * @description One transaction: write the review, snapshot who signed it, approve the screening and
+         *     notify the parent.
+         */
+        post: operations["approveReview"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/reviews/{review_id}/retake": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Request Retake
+         * @description The doctor couldn't tell from the measurements they were sent, and wants the activities
+         *     done again.
+         */
+        post: operations["requestRetake"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/reviews/{review_id}/withdraw": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Withdraw Review
+         * @description The signing doctor or an admin takes the report back. A parent must see a withdrawal,
+         *     never a silently changed report: the screening returns to `in_review` and every surface
+         *     says who withdrew it and why.
+         */
+        post: operations["withdrawReview"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/panel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Panel Stats */
+        get: operations["getPanelStats"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1080,6 +1660,21 @@ export interface components {
             other_text?: string | null;
         };
         /**
+         * AppLinkAck
+         * @description What AppLink's callbacks expect back. Anything else and it retries.
+         *
+         *     The exact shape is confirmed against dev.applink.com.bd/docs/sms when the app is approved;
+         *     S1000 is their success code everywhere else in the API.
+         */
+        AppLinkAck: {
+            /**
+             * Statuscode
+             * @default S1000
+             * @constant
+             */
+            statusCode?: "S1000";
+        };
+        /**
          * ApproveAccessRequest
          * @description Scope options (COMPANION_SPEC §3.2). Left out → the default for the requester's role:
          *     teachers see neither medications nor documents; specialists see both.
@@ -1089,6 +1684,24 @@ export interface components {
             share_medications?: boolean | null;
             /** Share Documents */
             share_documents?: boolean | null;
+        };
+        /** ApproveRequest */
+        ApproveRequest: {
+            confirmed_class: components["schemas"]["RiskClass"];
+            /** Narrative */
+            narrative: string;
+            narrative_locale: components["schemas"]["Locale"];
+            /** Next Steps */
+            next_steps: components["schemas"]["NextStep"][];
+            /** Strengths Text */
+            strengths_text?: string | null;
+            /** Clinical Note */
+            clinical_note?: string | null;
+            /**
+             * Confirm
+             * @constant
+             */
+            confirm: true;
         };
         /**
          * AudioEvent
@@ -1101,6 +1714,88 @@ export interface components {
             label: string;
             /** Score */
             score: number;
+        };
+        /** BatchOut */
+        BatchOut: {
+            /** Sent */
+            sent: number;
+            /** Failed */
+            failed: number;
+            /** Skipped */
+            skipped: number;
+            /** Remaining */
+            remaining: number;
+        };
+        /**
+         * CampaignAudience
+         * @enum {string}
+         */
+        CampaignAudience: "everyone" | "district";
+        /** CampaignDetail */
+        CampaignDetail: {
+            campaign: components["schemas"]["CampaignOut"];
+            reach: components["schemas"]["ReachOut"];
+            sms: components["schemas"]["SmsCost"];
+        };
+        /**
+         * CampaignKind
+         * @description Which consent a campaign needs. The two are independent, and both default to off.
+         * @enum {string}
+         */
+        CampaignKind: "informative" | "promotional";
+        /** CampaignOut */
+        CampaignOut: {
+            /** Id */
+            id: number;
+            kind: components["schemas"]["CampaignKind"];
+            /** Source Name */
+            source_name: string;
+            /** Title Bn */
+            title_bn: string;
+            /** Title En */
+            title_en: string;
+            /** Body Bn */
+            body_bn: string;
+            /** Body En */
+            body_en: string;
+            /** Sms Text Bn */
+            sms_text_bn: string;
+            /** Sms Text En */
+            sms_text_en: string;
+            audience: components["schemas"]["CampaignAudience"];
+            /** District */
+            district: string | null;
+            /** Roles */
+            roles: string[];
+            /** Send Sms */
+            send_sms: boolean;
+            status: components["schemas"]["CampaignStatus"];
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Started At */
+            started_at: string | null;
+            /** Finished At */
+            finished_at: string | null;
+        };
+        /** CampaignPreview */
+        CampaignPreview: {
+            reach: components["schemas"]["ReachOut"];
+            sms: components["schemas"]["SmsCost"];
+            /** Estimated Sms Messages */
+            estimated_sms_messages: number;
+        };
+        /**
+         * CampaignStatus
+         * @enum {string}
+         */
+        CampaignStatus: "draft" | "sending" | "sent" | "cancelled";
+        /** CancelledOut */
+        CancelledOut: {
+            /** Dropped */
+            dropped: number;
         };
         /**
          * CaptureQuality
@@ -1248,6 +1943,72 @@ export interface components {
         ClientConfig: {
             /** Public Web Url */
             public_web_url: string | null;
+            /**
+             * Otp Available
+             * @default false
+             */
+            otp_available?: boolean;
+            /**
+             * Sms Available
+             * @default false
+             */
+            sms_available?: boolean;
+        };
+        /**
+         * ClinicalReportOut
+         * @description The doctor's full report — the old `ReportOut`. Score-full, and restricted to the
+         *     reviewing doctor and the child's approved care-team specialists.
+         */
+        ClinicalReportOut: {
+            /** Screening Id */
+            screening_id: number;
+            /** Report No */
+            report_no: string;
+            /** Is Demo */
+            is_demo: boolean;
+            child: components["schemas"]["ReportChild"];
+            /** Age Months */
+            age_months: number;
+            informant: components["schemas"]["Informant"];
+            locale: components["schemas"]["Locale"];
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Finalized At
+             * Format: date-time
+             */
+            finalized_at: string;
+            /** Questionnaire Version */
+            questionnaire_version: string;
+            /**
+             * Audience
+             * @default clinician
+             * @constant
+             */
+            audience?: "clinician";
+            /** Approved At */
+            approved_at: string | null;
+            verdict: components["schemas"]["DoctorVerdict"] | null;
+            signed_by: components["schemas"]["SignedByOut"] | null;
+            /** Parent Note */
+            parent_note: string | null;
+            /** Items */
+            items: components["schemas"]["ReportItem"][];
+            /** Tasks */
+            tasks: components["schemas"]["ReportTask"][];
+            /** Score Bands */
+            score_bands: components["schemas"]["ScoreBand"][];
+            /** Weights */
+            weights: {
+                [key: string]: number;
+            };
+            result: components["schemas"]["RiskResult"];
+            ai_class: components["schemas"]["RiskClass"] | null;
+            /** Clinical Note */
+            clinical_note: string | null;
         };
         /** CompanionChatRequest */
         CompanionChatRequest: {
@@ -1325,6 +2086,46 @@ export interface components {
             child_code: string;
             /** Message */
             message?: string | null;
+        };
+        /** CreateCampaignRequest */
+        CreateCampaignRequest: {
+            kind: components["schemas"]["CampaignKind"];
+            /** Source Name */
+            source_name: string;
+            /** Title Bn */
+            title_bn: string;
+            /** Title En */
+            title_en: string;
+            /** Body Bn */
+            body_bn: string;
+            /** Body En */
+            body_en: string;
+            /**
+             * Sms Text Bn
+             * @default
+             */
+            sms_text_bn?: string;
+            /**
+             * Sms Text En
+             * @default
+             */
+            sms_text_en?: string;
+            /** @default everyone */
+            audience?: components["schemas"]["CampaignAudience"];
+            /** District */
+            district?: string | null;
+            /**
+             * Roles
+             * @default [
+             *       "parent"
+             *     ]
+             */
+            roles?: components["schemas"]["Role"][];
+            /**
+             * Send Sms
+             * @default false
+             */
+            send_sms?: boolean;
         };
         /** CreateChildRequest */
         CreateChildRequest: {
@@ -1450,6 +2251,25 @@ export interface components {
          * @enum {string}
          */
         DiagnosisKind: "autism" | "autism_plus" | "other_condition" | "being_assessed";
+        /**
+         * DoctorVerdict
+         * @description What the doctor concluded, in their own words. This — not the score — is the result.
+         */
+        DoctorVerdict: {
+            confirmed_class: components["schemas"]["RiskClass"];
+            /** Narrative */
+            narrative: string;
+            narrative_locale: components["schemas"]["Locale"];
+            /** Strengths Text */
+            strengths_text: string | null;
+            /** Next Steps */
+            next_steps: components["schemas"]["NextStepOut"][];
+            /**
+             * Reviewed At
+             * Format: date-time
+             */
+            reviewed_at: string;
+        };
         /** ErrorBody */
         ErrorBody: {
             /** Code */
@@ -1901,10 +2721,32 @@ export interface components {
             end_ms: number;
         };
         /**
+         * NextStep
+         * @description Either a canned `recommendations.*` key (renders in the parent's language) or the
+         *     doctor's own words (stored as written).
+         */
+        NextStep: {
+            /** Key */
+            key?: string | null;
+            /** Text */
+            text?: string | null;
+        };
+        /**
+         * NextStepOut
+         * @description A canned `recommendations.*` key (rendered in the reader's language) or the doctor's own
+         *     words (shown as written).
+         */
+        NextStepOut: {
+            /** Key */
+            key: string | null;
+            /** Text */
+            text: string | null;
+        };
+        /**
          * NotificationKind
          * @enum {string}
          */
-        NotificationKind: "access_request_received" | "access_request_approved" | "access_request_declined" | "log_added" | "log_digest";
+        NotificationKind: "access_request_received" | "access_request_approved" | "access_request_declined" | "log_added" | "log_digest" | "campaign" | "screening_in_queue" | "screening_approved" | "screening_retake_requested";
         /** NotificationList */
         NotificationList: {
             /** Items */
@@ -1947,6 +2789,14 @@ export interface components {
             log_id?: number | null;
             /** Count */
             count?: number | null;
+            /** Campaign Id */
+            campaign_id?: number | null;
+            /** Source Name */
+            source_name?: string | null;
+            /** Title Bn */
+            title_bn?: string | null;
+            /** Title En */
+            title_en?: string | null;
         };
         /** OkResponse */
         OkResponse: {
@@ -1990,6 +2840,152 @@ export interface components {
             created_at: string;
             /** Decided At */
             decided_at: string | null;
+        };
+        /** PanelReviewerOut */
+        PanelReviewerOut: {
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+            /** Specialty */
+            specialty: string | null;
+            /** Organisation */
+            organisation: string | null;
+            /** Registration No */
+            registration_no: string | null;
+            /** Panel Reviewer Since */
+            panel_reviewer_since: string | null;
+            /** Is Active */
+            is_active: boolean;
+            /** Claimed */
+            claimed: number;
+            /** Approved */
+            approved: number;
+        };
+        /**
+         * PanelStats
+         * @description Cheap, and high pitch value: `GET /admin/panel`.
+         */
+        PanelStats: {
+            /** Queued */
+            queued: number;
+            /** In Review */
+            in_review: number;
+            /** Oldest Wait Days */
+            oldest_wait_days: number | null;
+            /** Reviewers */
+            reviewers: components["schemas"]["PanelReviewerOut"][];
+        };
+        /**
+         * ParentReportOut
+         * @description The parent's report. Structurally incapable of carrying a score: there is no field for
+         *     one. Built by `build_parent_report`, which never touches `screening.result_json`.
+         */
+        ParentReportOut: {
+            /** Screening Id */
+            screening_id: number;
+            /** Report No */
+            report_no: string;
+            /** Is Demo */
+            is_demo: boolean;
+            child: components["schemas"]["ReportChild"];
+            /** Age Months */
+            age_months: number;
+            informant: components["schemas"]["Informant"];
+            locale: components["schemas"]["Locale"];
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Finalized At
+             * Format: date-time
+             */
+            finalized_at: string;
+            /** Questionnaire Version */
+            questionnaire_version: string;
+            /**
+             * Audience
+             * @default parent
+             * @constant
+             */
+            audience?: "parent";
+            /**
+             * Approved At
+             * Format: date-time
+             */
+            approved_at: string;
+            verdict: components["schemas"]["DoctorVerdict"];
+            signed_by: components["schemas"]["SignedByOut"] | null;
+        };
+        /** PasswordResetCompleteRequest */
+        PasswordResetCompleteRequest: {
+            /** Reset Id */
+            reset_id: string;
+            /** Reset Token */
+            reset_token: string;
+            /** New Password */
+            new_password: string;
+        };
+        /**
+         * PasswordResetRequest
+         * @description A Bangladeshi mobile number; only Banglalink (019/014) can receive a code.
+         */
+        PasswordResetRequest: {
+            /** Phone */
+            phone: string;
+        };
+        /** PasswordResetStarted */
+        PasswordResetStarted: {
+            /** Reset Id */
+            reset_id: string;
+            /**
+             * Expires At
+             * Format: date-time
+             */
+            expires_at: string;
+        };
+        /** PasswordResetVerified */
+        PasswordResetVerified: {
+            /** Reset Token */
+            reset_token: string;
+            /**
+             * Expires At
+             * Format: date-time
+             */
+            expires_at: string;
+        };
+        /** PasswordResetVerifyRequest */
+        PasswordResetVerifyRequest: {
+            /** Reset Id */
+            reset_id: string;
+            /** Otp */
+            otp: string;
+        };
+        /**
+         * PendingReportOut
+         * @description Everything the parent's "waiting for the doctor" screen needs (§6.6).
+         */
+        PendingReportOut: {
+            /** Screening Id */
+            screening_id: number;
+            /** Status */
+            status: string;
+            /** Submitted At */
+            submitted_at: string | null;
+            /** Is Demo */
+            is_demo: boolean;
+            /** Child Name */
+            child_name: string;
+            /** Queue Position */
+            queue_position: number | null;
+            /** In Review */
+            in_review: boolean;
+            /** Retake Tasks */
+            retake_tasks: string[];
+            /** Retake Reason */
+            retake_reason: string | null;
         };
         /**
          * Person
@@ -2121,6 +3117,132 @@ export interface components {
             /** Items */
             items: components["schemas"]["ItemResult"][];
         };
+        /**
+         * QueueItem
+         * @description What an **unclaimed** review exposes: queue metadata only.
+         *
+         *     No child name, and no AI class — showing the class would let reviewers cherry-pick easy
+         *     cases, and it is child data. The Child ID code never appears here at all.
+         */
+        QueueItem: {
+            /** Id */
+            id: number;
+            /** Screening Id */
+            screening_id: number;
+            /** Attempt */
+            attempt: number;
+            /**
+             * Submitted At
+             * Format: date-time
+             */
+            submitted_at: string;
+            /** Waiting Days */
+            waiting_days: number;
+            /** Age Months */
+            age_months: number;
+            locale: components["schemas"]["Locale"];
+            /** Is Demo */
+            is_demo: boolean;
+            /** Tasks */
+            tasks: number;
+            /** Claimed */
+            claimed: boolean;
+        };
+        /** ReachOut */
+        ReachOut: {
+            /** Targeted */
+            targeted: number;
+            /** In App */
+            in_app: number;
+            /** Sms Queued */
+            sms_queued: number;
+            /** Skipped */
+            skipped: {
+                [key: string]: number;
+            };
+        };
+        /**
+         * ReferralItem
+         * @description One questionnaire row of the referral sheet: the question and the parent's answer.
+         *
+         *     Deliberately *not* `ReportItem`: that model carries `concern`, the AI's per-item weight, and
+         *     the whole point of this sheet is that it hands a clinician the evidence without handing them
+         *     the app's arithmetic. `failed` stays, because "a key question was not met" is a fact about
+         *     the answer, not a score.
+         */
+        ReferralItem: {
+            /** Item Id */
+            item_id: string;
+            /** Number */
+            number: number;
+            /** Domain */
+            domain: string;
+            type: components["schemas"]["ItemType"];
+            /** Critical */
+            critical: boolean;
+            /** Text Bn */
+            text_bn: string;
+            /** Text En */
+            text_en: string;
+            /** Option */
+            option: string | null;
+            /** Other Text */
+            other_text: string | null;
+            /** Mapped By Ai */
+            mapped_by_ai: boolean;
+            /** Failed */
+            failed: boolean;
+        };
+        /**
+         * ReferralSheetOut
+         * @description "Take this to your doctor": everything a clinician needs to act on, minus the AI's
+         *     numbers. No score, no `score_class`, no components, no floors, no confidence, no per-trial
+         *     output.
+         */
+        ReferralSheetOut: {
+            /** Screening Id */
+            screening_id: number;
+            /** Report No */
+            report_no: string;
+            /** Is Demo */
+            is_demo: boolean;
+            child: components["schemas"]["ReportChild"];
+            /** Age Months */
+            age_months: number;
+            informant: components["schemas"]["Informant"];
+            locale: components["schemas"]["Locale"];
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Finalized At
+             * Format: date-time
+             */
+            finalized_at: string;
+            /** Questionnaire Version */
+            questionnaire_version: string;
+            /**
+             * Audience
+             * @default referral
+             * @constant
+             */
+            audience?: "referral";
+            /**
+             * Approved At
+             * Format: date-time
+             */
+            approved_at: string;
+            verdict: components["schemas"]["DoctorVerdict"];
+            signed_by: components["schemas"]["SignedByOut"] | null;
+            /** Parent Note */
+            parent_note: string | null;
+            /** Items */
+            items: components["schemas"]["ReferralItem"][];
+            /** Tasks */
+            tasks: components["schemas"]["ReportTask"][];
+        };
         /** ReportChild */
         ReportChild: {
             /** Name */
@@ -2162,56 +3284,6 @@ export interface components {
             failed: boolean;
         };
         /**
-         * ReportOut
-         * @description Everything both reports are rendered from (§7): deterministic, no LLM.
-         *
-         *     The parent audience leaves out what only the doctor report shows (the parent's note, the
-         *     device); the result, answers and capture quality are the same for both.
-         */
-        ReportOut: {
-            /**
-             * Audience
-             * @enum {string}
-             */
-            audience: "parent" | "clinician";
-            /** Screening Id */
-            screening_id: number;
-            /** Report No */
-            report_no: string;
-            /** Is Demo */
-            is_demo: boolean;
-            child: components["schemas"]["ReportChild"];
-            /** Age Months */
-            age_months: number;
-            informant: components["schemas"]["Informant"];
-            locale: components["schemas"]["Locale"];
-            /**
-             * Created At
-             * Format: date-time
-             */
-            created_at: string;
-            /**
-             * Finalized At
-             * Format: date-time
-             */
-            finalized_at: string;
-            /** Questionnaire Version */
-            questionnaire_version: string;
-            /** Parent Note */
-            parent_note: string | null;
-            /** Items */
-            items: components["schemas"]["ReportItem"][];
-            /** Tasks */
-            tasks: components["schemas"]["ReportTask"][];
-            /** Score Bands */
-            score_bands: components["schemas"]["ScoreBand"][];
-            /** Weights */
-            weights: {
-                [key: string]: number;
-            };
-            result: components["schemas"]["RiskResult"];
-        };
-        /**
          * ReportTask
          * @description How an activity was captured. Scores and trials are in `result.tasks`.
          */
@@ -2240,6 +3312,79 @@ export interface components {
             /** Message */
             message: string;
             locale: components["schemas"]["Locale"];
+        };
+        /** RetakeRequest */
+        RetakeRequest: {
+            /** Tasks */
+            tasks: string[];
+            /** Reason */
+            reason: string;
+            /** Clinical Note */
+            clinical_note?: string | null;
+        };
+        /**
+         * ReviewChild
+         * @description Only after claiming: an assessment from video is meaningless without age and sex.
+         */
+        ReviewChild: {
+            /** Name */
+            name: string;
+            /**
+             * Dob
+             * Format: date
+             */
+            dob: string;
+            sex: components["schemas"]["Sex"] | null;
+        };
+        /**
+         * ReviewDecision
+         * @enum {string}
+         */
+        ReviewDecision: "approved" | "retake";
+        /**
+         * ReviewDraftOut
+         * @description The workspace. `report` is the existing clinician report — the AI draft *is* that
+         *     report, it has simply stopped being parent-visible.
+         */
+        ReviewDraftOut: {
+            /** Id */
+            id: number;
+            /** Screening Id */
+            screening_id: number;
+            /** Attempt */
+            attempt: number;
+            /** Status */
+            status: string;
+            /**
+             * Submitted At
+             * Format: date-time
+             */
+            submitted_at: string;
+            /** Claimed At */
+            claimed_at: string | null;
+            /** Claim Expires At */
+            claim_expires_at: string | null;
+            decision: components["schemas"]["ReviewDecision"] | null;
+            /** Decided At */
+            decided_at: string | null;
+            child: components["schemas"]["ReviewChild"];
+            confirmed_class: components["schemas"]["RiskClass"] | null;
+            /** Narrative */
+            narrative: string | null;
+            narrative_locale: components["schemas"]["Locale"] | null;
+            /** Strengths Text */
+            strengths_text: string | null;
+            /** Next Steps */
+            next_steps: components["schemas"]["NextStep"][];
+            /** Clinical Note */
+            clinical_note: string | null;
+            /** Draft Saved At */
+            draft_saved_at: string | null;
+            /** Ai Score */
+            ai_score: number | null;
+            ai_class: components["schemas"]["RiskClass"] | null;
+            signed_by: components["schemas"]["SignedByOut"] | null;
+            report: components["schemas"]["ClinicalReportOut"];
         };
         /**
          * RiskClass
@@ -2312,6 +3457,22 @@ export interface components {
             /** Concern */
             concern: number | null;
         };
+        /**
+         * SaveDraftRequest
+         * @description Autosave: every field optional, nothing validated as final yet.
+         */
+        SaveDraftRequest: {
+            confirmed_class?: components["schemas"]["RiskClass"] | null;
+            /** Narrative */
+            narrative?: string | null;
+            narrative_locale?: components["schemas"]["Locale"] | null;
+            /** Strengths Text */
+            strengths_text?: string | null;
+            /** Next Steps */
+            next_steps?: components["schemas"]["NextStep"][] | null;
+            /** Clinical Note */
+            clinical_note?: string | null;
+        };
         /** SaveSectionRequest */
         SaveSectionRequest: {
             /** Answers */
@@ -2347,13 +3508,19 @@ export interface components {
             created_at: string;
             /** Finalized At */
             finalized_at: string | null;
+            /** Submitted At */
+            submitted_at: string | null;
+            /** Approved At */
+            approved_at: string | null;
             /** Answered */
             answered: number;
             /** Total */
             total: number;
-            /** Score */
-            score: number | null;
-            risk_class: components["schemas"]["RiskClass"] | null;
+            confirmed_class: components["schemas"]["RiskClass"] | null;
+            /** Doctor Name */
+            doctor_name: string | null;
+            /** Retake Tasks */
+            retake_tasks: string[];
             /** Child Name */
             child_name: string;
             locale: components["schemas"]["Locale"];
@@ -2370,14 +3537,19 @@ export interface components {
             answers: components["schemas"]["AnswerOut"][];
             /** Tasks */
             tasks: components["schemas"]["TaskOut"][];
-            result: components["schemas"]["RiskResult"] | null;
         };
         /**
          * ScreeningStatus
+         * @description SCREENING_SPEC §8. The AI scores a draft; a panel doctor decides what the parent sees.
          * @enum {string}
          */
-        ScreeningStatus: "in_progress" | "finalized";
-        /** ScreeningSummary */
+        ScreeningStatus: "in_progress" | "submitted" | "in_review" | "retake_requested" | "approved";
+        /**
+         * ScreeningSummary
+         * @description Every card and list the parent sees. There is **no score field and no AI class** here,
+         *     so the home screen, the child timeline and the screening list cannot show one even by
+         *     accident (SCREENING_SPEC §6.6).
+         */
         ScreeningSummary: {
             /** Id */
             id: number;
@@ -2399,13 +3571,19 @@ export interface components {
             created_at: string;
             /** Finalized At */
             finalized_at: string | null;
+            /** Submitted At */
+            submitted_at: string | null;
+            /** Approved At */
+            approved_at: string | null;
             /** Answered */
             answered: number;
             /** Total */
             total: number;
-            /** Score */
-            score: number | null;
-            risk_class: components["schemas"]["RiskClass"] | null;
+            confirmed_class: components["schemas"]["RiskClass"] | null;
+            /** Doctor Name */
+            doctor_name: string | null;
+            /** Retake Tasks */
+            retake_tasks: string[];
         };
         /** SectionOut */
         SectionOut: {
@@ -2479,7 +3657,8 @@ export interface components {
         };
         /**
          * SharedReportOut
-         * @description The public view of a share link: the doctor report, read-only.
+         * @description The public view of a share link: the **parent** report, read-only. It used to be the
+         *     clinician report, which put the score on the public internet.
          */
         SharedReportOut: {
             /**
@@ -2487,7 +3666,34 @@ export interface components {
              * Format: date-time
              */
             expires_at: string;
-            report: components["schemas"]["ReportOut"];
+            report: components["schemas"]["ParentReportOut"];
+        };
+        /**
+         * SignedByOut
+         * @description Who signed the report: the reviewing doctor, snapshotted at approval.
+         *
+         *     That is the whole "signature" — a named clinician took responsibility for the conclusion.
+         *     There is no cryptography, so the copy says "reviewed and signed by", never "verified",
+         *     "certified" or "notarised" (SCREENING_SPEC §7.5, OPEN_QUESTIONS #28).
+         */
+        SignedByOut: {
+            /**
+             * Signed At
+             * Format: date-time
+             */
+            signed_at: string;
+            /** Signer Name */
+            signer_name: string;
+            /** Signer Registration No */
+            signer_registration_no: string;
+            /** Signer Specialty */
+            signer_specialty: string | null;
+            /** Signer Organisation */
+            signer_organisation: string | null;
+            /** Revoked At */
+            revoked_at: string | null;
+            /** Revoked Reason */
+            revoked_reason: string | null;
         };
         /**
          * SignupRequest
@@ -2513,6 +3719,34 @@ export interface components {
             organisation?: string | null;
             /** @default bn */
             preferred_locale?: components["schemas"]["Locale"];
+        };
+        /**
+         * SmsCost
+         * @description What one SMS of this campaign costs to send, per language.
+         */
+        SmsCost: {
+            /** Encoding Bn */
+            encoding_bn: string;
+            /** Segments Bn */
+            segments_bn: number;
+            /** Encoding En */
+            encoding_en: string;
+            /** Segments En */
+            segments_en: number;
+        };
+        /**
+         * SmsPreferencesRequest
+         * @description Only the fields sent are changed, so one switch can be flipped on its own.
+         *
+         *     `district: null` clears it; omitting the field leaves it alone.
+         */
+        SmsPreferencesRequest: {
+            /** Informative */
+            informative?: boolean | null;
+            /** Promotional */
+            promotional?: boolean | null;
+            /** District */
+            district?: string | null;
         };
         /** SpecialistOut */
         SpecialistOut: {
@@ -2541,6 +3775,21 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
+            /** Panel Reviewer Since */
+            panel_reviewer_since?: string | null;
+        };
+        /**
+         * SubmitScreeningRequest
+         * @description `review_consent` is the parent authorising a panel doctor to read this screening's
+         *     measurements and the draft. It is required, and the server records which consent text was
+         *     shown.
+         */
+        SubmitScreeningRequest: {
+            /**
+             * Review Consent
+             * @default false
+             */
+            review_consent?: boolean;
         };
         /**
          * TaskName
@@ -2646,6 +3895,34 @@ export interface components {
             /** Temporary Password */
             temporary_password: string;
         };
+        /**
+         * UpdateCampaignRequest
+         * @description Every field optional; only a draft can be edited.
+         */
+        UpdateCampaignRequest: {
+            kind?: components["schemas"]["CampaignKind"] | null;
+            /** Source Name */
+            source_name?: string | null;
+            /** Title Bn */
+            title_bn?: string | null;
+            /** Title En */
+            title_en?: string | null;
+            /** Body Bn */
+            body_bn?: string | null;
+            /** Body En */
+            body_en?: string | null;
+            /** Sms Text Bn */
+            sms_text_bn?: string | null;
+            /** Sms Text En */
+            sms_text_en?: string | null;
+            audience?: components["schemas"]["CampaignAudience"] | null;
+            /** District */
+            district?: string | null;
+            /** Roles */
+            roles?: components["schemas"]["Role"][] | null;
+            /** Send Sms */
+            send_sms?: boolean | null;
+        };
         /** UpdateGrant */
         UpdateGrant: {
             /** Share Medications */
@@ -2680,10 +3957,15 @@ export interface components {
         UpdateMeRequest: {
             preferred_locale: components["schemas"]["Locale"];
         };
-        /** UpdateSpecialistRequest */
+        /**
+         * UpdateSpecialistRequest
+         * @description Only the fields sent are changed, so deactivating cannot silently de-panel.
+         */
         UpdateSpecialistRequest: {
             /** Is Active */
-            is_active: boolean;
+            is_active?: boolean | null;
+            /** Is Panel Reviewer */
+            is_panel_reviewer?: boolean | null;
         };
         /** UserOut */
         UserOut: {
@@ -2707,6 +3989,23 @@ export interface components {
             verified: boolean;
             /** Must Change Password */
             must_change_password: boolean;
+            /** District */
+            district?: string | null;
+            /** Phone Verified At */
+            phone_verified_at?: string | null;
+            /** Sms Informative Opt In At */
+            sms_informative_opt_in_at?: string | null;
+            /** Sms Promotional Opt In At */
+            sms_promotional_opt_in_at?: string | null;
+            /** Sms Stopped At */
+            sms_stopped_at?: string | null;
+            /** Panel Reviewer Since */
+            panel_reviewer_since?: string | null;
+        };
+        /** WithdrawRequest */
+        WithdrawRequest: {
+            /** Reason */
+            reason: string;
         };
     };
     responses: never;
@@ -2733,6 +4032,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HealthResponse"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    listDistricts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string[];
+                    };
                 };
             };
             /** @description Error */
@@ -2899,6 +4229,105 @@ export interface operations {
             };
         };
     };
+    requestPasswordReset: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PasswordResetRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PasswordResetStarted"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    verifyPasswordReset: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PasswordResetVerifyRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PasswordResetVerified"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    completePasswordReset: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PasswordResetCompleteRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserOut"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     changePassword: {
         parameters: {
             query?: never;
@@ -2971,6 +4400,39 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["UpdateMeRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserOut"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    updateSmsPreferences: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SmsPreferencesRequest"];
             };
         };
         responses: {
@@ -3109,6 +4571,287 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TemporaryPassword"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    listCampaigns: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CampaignOut"][];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    createCampaign: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateCampaignRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CampaignOut"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    getCampaign: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                campaign_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CampaignDetail"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    deleteCampaign: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                campaign_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    updateCampaign: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                campaign_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateCampaignRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CampaignOut"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    previewCampaign: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                campaign_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CampaignPreview"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    sendCampaign: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                campaign_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CampaignDetail"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    sendCampaignSmsBatch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                campaign_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BatchOut"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    cancelCampaign: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                campaign_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CancelledOut"];
                 };
             };
             /** @description Error */
@@ -4114,6 +5857,37 @@ export interface operations {
             };
         };
     };
+    getPendingScreening: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                screening_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PendingReportOut"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     acceptScreeningConsent: {
         parameters: {
             query?: never;
@@ -4324,7 +6098,42 @@ export interface operations {
             };
         };
     };
-    finalizeScreening: {
+    submitScreeningForReview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                screening_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SubmitScreeningRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScreeningOut"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    startRetake: {
         parameters: {
             query?: never;
             header?: never;
@@ -4355,11 +6164,114 @@ export interface operations {
             };
         };
     };
-    getScreeningReport: {
+    smsInbound: {
         parameters: {
-            query?: {
-                audience?: "parent" | "clinician";
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    [key: string]: unknown;
+                };
             };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AppLinkAck"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    smsSubscriptionNotification: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    [key: string]: unknown;
+                };
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AppLinkAck"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    smsDeliveryReport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    [key: string]: unknown;
+                };
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AppLinkAck"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    getParentReport: {
+        parameters: {
+            query?: never;
             header?: never;
             path: {
                 screening_id: number;
@@ -4374,7 +6286,69 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ReportOut"];
+                    "application/json": components["schemas"]["ParentReportOut"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    getReferralSheet: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                screening_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReferralSheetOut"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    getClinicalReport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                screening_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClinicalReportOut"];
                 };
             };
             /** @description Error */
@@ -4503,6 +6477,326 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SharedReportOut"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    listReviewQueue: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QueueItem"][];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    listMyReviews: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QueueItem"][];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    claimReview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                review_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewDraftOut"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    releaseReview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                review_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OkResponse"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    getReviewDraft: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                review_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewDraftOut"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    saveReviewDraft: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                review_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SaveDraftRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewDraftOut"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    approveReview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                review_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ApproveRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewDraftOut"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    requestRetake: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                review_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RetakeRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewDraftOut"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    withdrawReview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                review_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WithdrawRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OkResponse"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    getPanelStats: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PanelStats"];
                 };
             };
             /** @description Error */

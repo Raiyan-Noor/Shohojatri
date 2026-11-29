@@ -14,8 +14,9 @@ import { TextField } from "@/components/ui/text-field";
 import { api, unwrap } from "@/lib/api/client";
 import { useErrorMessage } from "@/lib/api/error-message";
 import { showApiError } from "@/lib/api/form-errors";
+import { useOtpAvailable } from "@/lib/app/client-config";
 import { homePathFor, safeNextPath, useSaveLocale, useSetMe } from "@/lib/auth/session";
-import { useRouter } from "@/lib/i18n/navigation";
+import { Link, useRouter } from "@/lib/i18n/navigation";
 import type { routing } from "@/lib/i18n/routing";
 
 type Locale = (typeof routing.locales)[number];
@@ -29,6 +30,7 @@ export function LoginForm({ next }: { next?: string }) {
   const router = useRouter();
   const setMe = useSetMe();
   const saveLocale = useSaveLocale();
+  const otpAvailable = useOtpAvailable();
 
   const schema = useMemo(
     () =>
@@ -78,12 +80,23 @@ export function LoginForm({ next }: { next?: string }) {
             error={errors.password?.message}
             {...form.register("password")}
           />
-          <details className="self-end text-right">
-            <summary className="inline-flex min-h-12 cursor-pointer items-center px-2 font-semibold text-text-link">
+          {/* A reset link only when the API can actually send a code; otherwise the old
+              "contact the team" text, which stays true on a deploy without AppLink. */}
+          {otpAvailable ? (
+            <Link
+              href="/forgot-password"
+              className="inline-flex min-h-12 items-center self-end px-2 font-semibold text-text-link hover:underline"
+            >
               {t("forgot")}
-            </summary>
-            <p className="m-0 max-w-[36ch] text-small text-text-2">{t("forgotHelp")}</p>
-          </details>
+            </Link>
+          ) : (
+            <details className="self-end text-right">
+              <summary className="inline-flex min-h-12 cursor-pointer items-center px-2 font-semibold text-text-link">
+                {t("forgot")}
+              </summary>
+              <p className="m-0 max-w-[36ch] text-small text-text-2">{t("forgotHelp")}</p>
+            </details>
+          )}
         </div>
         <Card tone="calm" className="flex gap-2.5 p-3.5 text-[15px] text-teal-ink">
           <Stethoscope aria-hidden className="mt-1 size-5 shrink-0" />

@@ -20,6 +20,12 @@ class NotificationPayload(BaseModel):
     log_id: int | None = None
     # log_digest: how many entries it stands for.
     count: int | None = None
+    # campaign (COMPANION_SPEC §17): who the notice is from, and its title in both languages.
+    # Stored as a snapshot, so it still reads correctly if the campaign is edited or deleted.
+    campaign_id: int | None = None
+    source_name: str | None = None
+    title_bn: str | None = None
+    title_en: str | None = None
 
 
 class NotificationOut(BaseModel):

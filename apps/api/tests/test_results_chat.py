@@ -25,7 +25,8 @@ from app.models import (
     User,
 )
 from tests.conftest import MakeChild, MakeUser
-from tests.test_screening_results import finalize, grant, part_one, replay
+from tests.review_flow import review_and_sign, submit
+from tests.test_screening_results import grant, part_one, replay
 from tests.test_screenings import SCREENINGS, dob_months_ago, start
 
 ClientFor = Callable[[str], TestClient]
@@ -78,10 +79,21 @@ def as_parent(parent: User, client_for: ClientFor) -> TestClient:
     return client_for("parent@test.bd")
 
 
-def finalized_screening(client: TestClient, child_id: int, db: Session, note: str) -> int:
+def approved_screening(
+    client: TestClient,
+    child_id: int,
+    db: Session,
+    note: str,
+    make_user: MakeUser,
+    client_for: ClientFor,
+    *,
+    doctor_email: str = "panel@test.bd",
+) -> int:
+    """The chat only exists once a doctor has signed: it explains their conclusion."""
     screening_id = part_one(client, child_id)["id"]
     replay(client, screening_id, "rtn", "elevated")
-    finalize(client, screening_id)
+    submit(client, screening_id)
+    review_and_sign(db, make_user, client_for, screening_id, email=doctor_email)
     screening = db.get(Screening, screening_id)
     assert screening is not None
     screening.parent_note = note
@@ -90,8 +102,14 @@ def finalized_screening(client: TestClient, child_id: int, db: Session, note: st
 
 
 @pytest.fixture
-def screening_id(as_parent: TestClient, child: Child, db: Session) -> int:
-    return finalized_screening(as_parent, child.id, db, OWN_NOTE)
+def screening_id(
+    as_parent: TestClient,
+    child: Child,
+    db: Session,
+    make_user: MakeUser,
+    client_for: ClientFor,
+) -> int:
+    return approved_screening(as_parent, child.id, db, OWN_NOTE, make_user, client_for)
 
 
 def chat_url(screening_id: int) -> str:
@@ -138,19 +156,29 @@ def test_prompt_holds_only_this_screening(
     client_for: ClientFor,
 ) -> None:
     # The same child's earlier screening, with its own chat.
-    older_id = finalized_screening(as_parent, child.id, db, "OLDER-NOTE-c4d1")
+    older_id = approved_screening(as_parent, child.id, db, "OLDER-NOTE-c4d1", make_user, client_for)
     older = db.get(Screening, older_id)
     assert older is not None
     add_conversation(db, older, parent.id, OLDER_CHAT)
     # Another family's child, screening and chat.
     other_parent = make_user(Role.parent, email="other@test.bd")
     other_child = make_child(other_parent, name="Mitu", dob=dob_months_ago(30))
-    other_id = finalized_screening(client_for("other@test.bd"), other_child.id, db, OTHER_NOTE)
+    other_id = approved_screening(
+        client_for("other@test.bd"),
+        other_child.id,
+        db,
+        OTHER_NOTE,
+        make_user,
+        client_for,
+        doctor_email="panel2@test.bd",
+    )
     other = db.get(Screening, other_id)
     assert other is not None
     add_conversation(db, other, other_parent.id, OTHER_CHAT)
 
-    current = finalized_screening(as_parent, child.id, db, OWN_NOTE)
+    current = approved_screening(
+        as_parent, child.id, db, OWN_NOTE, make_user, client_for, doctor_email="panel3@test.bd"
+    )
     events(ask(as_parent, current, "এই ফলাফলের মানে কী?"))
 
     (call,) = fake_llm.calls
@@ -158,14 +186,18 @@ def test_prompt_holds_only_this_screening(
     assert OWN_NOTE in call["context"]
     for foreign in (OTHER_NOTE, OTHER_CHAT, OLDER_CHAT, "OLDER-NOTE-c4d1", "Mitu"):
         assert foreign not in sent
-    # Not even this child's name: the reply says "your child".
+    # Not even this child's name: the reply says "your child". Nor the doctor's, which is on
+    # the report's signature block, where it cannot be misattributed.
     assert "Rafi" not in sent
+    assert "Dr. Panel Reviewer" not in sent
     assert [t.content for t in call["turns"]] == ["এই ফলাফলের মানে কী?"]
 
 
-def test_prompt_carries_the_result_answers_and_class_bands(
+def test_prompt_carries_the_doctors_verdict_and_the_answers(
     fake_llm: FakeLLM, as_parent: TestClient, screening_id: int, db: Session
 ) -> None:
+    """What the model explains is the doctor's conclusion. The AI draft's score, class bands,
+    floors and confidence are gone — see tests/test_no_score_leaks.py."""
     events(ask(as_parent, screening_id, "What does this mean?", locale="en"))
     context = fake_llm.calls[0]["context"]
     assert context.startswith("Reply language: English")
@@ -173,18 +205,15 @@ def test_prompt_carries_the_result_answers_and_class_bands(
 
     screening = db.get(Screening, screening_id)
     assert screening is not None and screening.result_json is not None
-    assert data["result"]["early_signs_score"] == screening.result_json["score"]
-    assert data["result"]["class"] == screening.result_json["risk_class"]
-    assert [band["class"] for band in data["class_bands"]] == [
-        "low",
-        "moderate",
-        "elevated",
-        "high",
-    ]
-    assert data["class_bands"][1]["score_from"] == 21
+    verdict = data["doctors_conclusion"]
+    assert verdict["level"] == "elevated"
+    assert verdict["findings_language"] == "bn" and verdict["doctors_findings"]
+    assert verdict["next_steps"][0] == "recommendations.class.elevated"
+    assert "result" not in data and "class_bands" not in data
     assert {row["id"] for row in data["questionnaire"]} == {a.item_id for a in screening.answers}
     assert all(row["answer"] for row in data["questionnaire"])
     assert "rtn" in {game["game"] for game in data["games"]}
+    assert data["games"][0]["was_measured"] in (True, False)
 
 
 def test_prompt_ends_with_the_safety_rules(
@@ -192,7 +221,7 @@ def test_prompt_ends_with_the_safety_rules(
 ) -> None:
     events(ask(as_parent, screening_id, "Does my child have autism?"))
     prompt = fake_llm.calls[0]["prompt"]
-    assert prompt.version == "results_explainer-2+safety-1"
+    assert prompt.version == "results_explainer-3+safety-1"
     assert prompt.text.endswith(llm.load_prompt("safety").text)
     assert "999" in prompt.text
 
@@ -287,12 +316,23 @@ def test_errors_before_the_stream_are_plain_json(
 # --- access -----------------------------------------------------------------------------------
 
 
-def test_chat_needs_a_finalized_screening(
+def test_chat_needs_a_signed_screening(
     fake_llm: FakeLLM, as_parent: TestClient, child: Child
 ) -> None:
+    """There is nothing to explain until a doctor has written a conclusion."""
     screening = start(as_parent, child.id)
     assert ask(as_parent, screening["id"], "hi").status_code == 409
     assert as_parent.get(chat_url(screening["id"])).status_code == 409
+    # And still nothing while it waits in the queue: Pending is not a result to explain.
+    from tests.test_screening_results import calm
+
+    for item in screening["items"]:
+        as_parent.put(
+            f"{SCREENINGS}/{screening['id']}/answers/{item['id']}", json={"option": calm(item)}
+        )
+    as_parent.post(f"{SCREENINGS}/{screening['id']}/questionnaire", json={})
+    submit(as_parent, screening["id"])
+    assert ask(as_parent, screening["id"], "hi").status_code == 409
 
 
 def test_only_the_parent_can_chat(
@@ -321,10 +361,16 @@ def test_message_length_is_limited(
 
 
 def test_deleting_the_screening_deletes_its_chat(
-    fake_llm: FakeLLM, as_parent: TestClient, child: Child, db: Session
+    fake_llm: FakeLLM,
+    as_parent: TestClient,
+    child: Child,
+    db: Session,
+    make_user: MakeUser,
+    client_for: ClientFor,
 ) -> None:
     screening_id = part_one(as_parent, child.id)["id"]
-    finalize(as_parent, screening_id)
+    submit(as_parent, screening_id)
+    review_and_sign(db, make_user, client_for, screening_id)
     events(ask(as_parent, screening_id, "hi"))
     assert as_parent.delete(f"{SCREENINGS}/{screening_id}").status_code == 200
     db.expire_all()

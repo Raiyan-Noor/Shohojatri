@@ -25,6 +25,27 @@ class UserOut(BaseModel):
     specialty: str | None
     verified: bool
     must_change_password: bool
+    # Campaign messages (COMPANION_SPEC §17). Timestamps rather than flags, so the Settings
+    # screen can say when consent was given; null means never agreed, the default for both.
+    district: str | None = None
+    phone_verified_at: datetime | None = None
+    sms_informative_opt_in_at: datetime | None = None
+    sms_promotional_opt_in_at: datetime | None = None
+    sms_stopped_at: datetime | None = None
+    # Set for a specialist an admin put on the review panel. `homePathFor` then sends them to
+    # /reviews rather than /specialist.
+    panel_reviewer_since: datetime | None = None
+
+
+class SmsPreferencesRequest(BaseModel):
+    """Only the fields sent are changed, so one switch can be flipped on its own.
+
+    `district: null` clears it; omitting the field leaves it alone.
+    """
+
+    informative: bool | None = None
+    promotional: bool | None = None
+    district: Annotated[str, StringConstraints(strip_whitespace=True, max_length=40)] | None = None
 
 
 class SignupRequest(BaseModel):
@@ -54,6 +75,43 @@ class ChangePasswordRequest(BaseModel):
     new_password: Password
 
 
+class PasswordResetRequest(BaseModel):
+    """A Bangladeshi mobile number; only Banglalink (019/014) can receive a code."""
+
+    phone: Annotated[str, StringConstraints(strip_whitespace=True, max_length=20)]
+
+
+class PasswordResetStarted(BaseModel):
+    # Our own opaque handle. AppLink's referenceNo stays server-side: it is a capability.
+    reset_id: str
+    expires_at: datetime
+    # Demo mode only (OTP_DEMO_MODE, refused in production): the code that would have been sent
+    # by SMS, so the flow can be shown while the operator allowlist is pending. Always None
+    # otherwise, and the screen that shows it says no message was sent.
+    demo_code: str | None = None
+
+
+class PasswordResetVerifyRequest(BaseModel):
+    reset_id: Annotated[str, StringConstraints(strip_whitespace=True, max_length=32)]
+    # The code's length isn't documented and is confirmed when the app is approved, so accept
+    # the plausible range rather than hard-coding six. Bangla digits are normalised client-side.
+    otp: Annotated[
+        str, StringConstraints(strip_whitespace=True, min_length=4, max_length=8, pattern=r"^\d+$")
+    ]
+
+
+class PasswordResetVerified(BaseModel):
+    # Single-use, and only good for the password step.
+    reset_token: str
+    expires_at: datetime
+
+
+class PasswordResetCompleteRequest(BaseModel):
+    reset_id: Annotated[str, StringConstraints(strip_whitespace=True, max_length=32)]
+    reset_token: Annotated[str, StringConstraints(strip_whitespace=True, max_length=64)]
+    new_password: Password
+
+
 class UpdateMeRequest(BaseModel):
     preferred_locale: Locale
 
@@ -76,6 +134,9 @@ class SpecialistOut(BaseModel):
     is_active: bool
     must_change_password: bool
     created_at: datetime
+    # Panel review (SCREENING_SPEC §8). A reviewer needs a registration number, which is why
+    # the admin page shows it alongside this.
+    panel_reviewer_since: datetime | None = None
 
 
 class CreateSpecialistRequest(BaseModel):
@@ -100,7 +161,10 @@ class CreatedSpecialist(BaseModel):
 
 
 class UpdateSpecialistRequest(BaseModel):
-    is_active: bool
+    """Only the fields sent are changed, so deactivating cannot silently de-panel."""
+
+    is_active: bool | None = None
+    is_panel_reviewer: bool | None = None
 
 
 class TemporaryPassword(BaseModel):

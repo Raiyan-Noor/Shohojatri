@@ -27,7 +27,11 @@ from app.models import (
 from tests.conftest import MakeChild, MakeUser
 
 SCREENINGS = "/api/v1/screenings"
-CONSENT = "screening-consent-1"
+# The current consent text: the one that says camera and mic stay on the device.
+CONSENT = "screening-consent-3"
+# Still accepted for *consent*, so a screening already in flight on an old web build
+# doesn't 409 mid-questionnaire — but submitting under it is refused.
+CONSENT_V1 = "screening-consent-1"
 ClientFor = Callable[[str], TestClient]
 
 
@@ -165,11 +169,11 @@ def test_delete_removes_the_answers(as_parent: TestClient, child: Child, db: Ses
     assert db.scalars(select(ScreeningAnswer)).all() == []
 
 
-def test_finalized_screening_doesnt_block_a_new_one(
+def test_submitted_screening_doesnt_block_a_new_one(
     as_parent: TestClient, child: Child, db: Session
 ) -> None:
     first = start(as_parent, child.id)
-    db.get(Screening, first["id"]).status = ScreeningStatus.finalized
+    db.get(Screening, first["id"]).status = ScreeningStatus.submitted
     db.commit()
     second = start(as_parent, child.id)
     listed = as_parent.get(f"/api/v1/children/{child.id}/screenings").json()
@@ -239,7 +243,6 @@ def test_answers_wait_for_consent(as_parent: TestClient, child: Child) -> None:
 def test_consent_stores_the_version_and_first_time(as_parent: TestClient, child: Child) -> None:
     screening = start(as_parent, child.id, consent=False)
     url = f"{SCREENINGS}/{screening['id']}/consent"
-
     outdated = as_parent.post(url, json={"version": "screening-consent-0"})
     assert outdated.status_code == 409
     assert outdated.json()["error"]["code"] == "consent_outdated"
@@ -250,7 +253,16 @@ def test_consent_stores_the_version_and_first_time(as_parent: TestClient, child:
     assert again["consent_at"] == first["consent_at"]
 
 
-# --- answers ----------------------------------------------------------------------------------
+def test_the_previous_consent_version_is_still_accepted(
+    as_parent: TestClient, child: Child
+) -> None:
+    """A screening in flight on an older web build must not 409 mid-questionnaire. Submitting
+    under it is a different question — see test_screening_review."""
+    screening = start(as_parent, child.id, consent=False)
+    url = f"{SCREENINGS}/{screening['id']}/consent"
+    accepted = as_parent.post(url, json={"version": CONSENT_V1})
+    assert accepted.status_code == 200
+    assert accepted.json()["consent_version"] == CONSENT_V1
 
 
 def test_answers_are_saved_and_changed(as_parent: TestClient, child: Child) -> None:
@@ -414,11 +426,11 @@ def test_complete_needs_every_item_then_keeps_the_note(
     assert blank["parent_note"] is None
 
 
-def test_finalized_screenings_are_read_only(
+def test_submitted_screenings_are_read_only(
     as_parent: TestClient, child: Child, db: Session
 ) -> None:
     screening = start(as_parent, child.id)
-    db.get(Screening, screening["id"]).status = ScreeningStatus.finalized
+    db.get(Screening, screening["id"]).status = ScreeningStatus.submitted
     db.commit()
     for response in (
         answer(as_parent, screening["id"], "q01", "usually"),
@@ -426,7 +438,7 @@ def test_finalized_screenings_are_read_only(
         as_parent.post(f"{SCREENINGS}/{screening['id']}/questionnaire", json={}),
     ):
         assert response.status_code == 409
-        assert response.json()["error"]["code"] == "screening_finalized"
+        assert response.json()["error"]["code"] == "screening_already_submitted"
 
 
 def test_child_screening_list_shows_progress(as_parent: TestClient, child: Child) -> None:

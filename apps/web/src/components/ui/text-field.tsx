@@ -1,8 +1,9 @@
-import { CircleAlert, type LucideIcon } from "lucide-react";
+import { ChevronDown, CircleAlert, type LucideIcon } from "lucide-react";
 import {
   type InputHTMLAttributes,
   type ReactNode,
   type Ref,
+  type SelectHTMLAttributes,
   type TextareaHTMLAttributes,
   useId,
 } from "react";
@@ -108,6 +109,50 @@ export function TextField({
             className={CONTROL}
             {...inputProps}
           />
+        </div>
+      )}
+    </Field>
+  );
+}
+
+/** Same frame around a native `<select>`.
+ *
+ *  Native on purpose: a 64-item list grouped into divisions is exactly what a phone's own
+ *  picker handles best, and it needs no JavaScript to be accessible. */
+export function SelectField({
+  label,
+  hint,
+  error,
+  optionalLabel,
+  className,
+  ref,
+  children,
+  ...selectProps
+}: FieldProps &
+  Omit<SelectHTMLAttributes<HTMLSelectElement>, "id" | "className"> & {
+    ref?: Ref<HTMLSelectElement>;
+  }) {
+  return (
+    <Field {...{ label, hint, error, optionalLabel, className }}>
+      {({ id, describedBy }) => (
+        <div
+          className={cx(
+            BOX,
+            "min-h-13 items-center",
+            error ? "border-danger" : "border-border-2 hover:border-n-400",
+          )}
+        >
+          <select
+            ref={ref}
+            id={id}
+            aria-invalid={error ? true : undefined}
+            aria-describedby={describedBy}
+            className={cx(CONTROL, "cursor-pointer appearance-none")}
+            {...selectProps}
+          >
+            {children}
+          </select>
+          <ChevronDown aria-hidden className="size-5 shrink-0" />
         </div>
       )}
     </Field>

@@ -13,15 +13,24 @@ Home ("Start screening")
  → Part 2: Activities with your child (camera + mic, ≈ 8–10 min, each skippable)
       Setup check → Calibration → Response to name → Look where I point
       → Copy me → Look & watch (optional) → Free play
- → Processing
- → Result: developmental concern score + class + next steps
-      → Parent report · Doctor report (print / PDF / share link)
+ → Send to a doctor (consent to review)
+ → Pending: "waiting for the doctor"
+ → A panel doctor reads the measurements beside the AI draft, decides, and signs
+ → Result: the doctor's confirmed level + their findings + next steps + their signature
+      → Parent report · Sheet for your doctor (print / PDF / share link)
       → Ask about my results (AI chat)  → Find specialists near me
 ```
 
 - Progress is saved after every item and every task; the parent can stop and resume.
 - Every activity has **Skip** and **Try again**. Skipped/invalid tasks are excluded from the score (and lower confidence), never counted as "concern".
-- The questionnaire alone is enough to produce a report (confidence = Low). This guarantees the POC always reaches a report.
+- **The app never decides the result.** The scoring engine produces an *AI draft* — a 0-100
+  developmental concern score and a class — which is shown only to clinicians. A doctor on the
+  Shohojatri panel reads the measurements beside that draft, confirms or overrides the level,
+  writes the findings in their own words and signs the report (§8). Until then the parent's
+  result is **Pending**.
+- The questionnaire alone is enough to reach the doctor's queue (draft confidence = Low). What a
+  report always needs is **a doctor**: there is no path from a questionnaire to a parent-visible
+  result that does not go through one.
 
 ## 2. Child details & consent
 
@@ -33,11 +42,35 @@ Fields: child name (or nickname), date of birth, sex (optional), who is answerin
 - Informant is stored as `mother | father | other_caregiver`; "language" is the UI locale at the start (`screenings.locale`).
 - One unfinished screening per child: starting another returns 409 `screening_in_progress` with its id, and the parent continues it or deletes it ("start over").
 
-Consent screen (must be accepted, stored with timestamp and text version). The text lives in the web messages (`screening.consent`) with a version constant (`CONSENT_VERSION`, `lib/screening/rules.ts`); the API accepts only versions listed in `CONSENT_VERSIONS` (`core/screenings.py`), so a text change means a new version in both places. Answers are refused (409 `consent_required`) until consent is stored. The sharing point must stay true: approved specialists on the care team can see screening results (COMPANION_SPEC §3.2), so the copy says "only people you allow, like a doctor on your child's care team", never "nobody unless you send it".
-- This is a screening, not a diagnosis.
-- Camera and microphone are used **only on this device**; video and sound are not uploaded or stored. Only measurements (numbers like "turned head after 1.2 seconds") are saved.
-- The parent can delete the screening at any time.
-- Results may be shared with a doctor only if the parent chooses.
+Consent screen (must be accepted, stored with timestamp and text version). The text lives in the web messages (`screening.consent`) with a version constant (`CONSENT_VERSION`, `lib/screening/rules.ts`); the API accepts only versions listed in `CONSENT_VERSIONS` (`core/screenings.py`), so a text change means a new version in both places. Answers are refused (409 `consent_required`) until consent is stored.
+
+The current version is **`screening-consent-3`**, and it has exactly **four** points, because
+the title and `errors.consent_required` both say "four". `CONSENT_VERSIONS` lists
+`screening-consent-1` and `screening-consent-3`; version 1 is still accepted *for consent*, so a
+screening already in flight on an older web build does not 409 mid-questionnaire, but submitting
+under it is 409 `consent_outdated`. **Version 2 is retired, not reused**: it was the recording
+consent, and a version number that once promised clips would be uploaded must never be shown to
+a parent again.
+
+1. **`notDiagnosis`** — "This is a screening, not a diagnosis." A doctor on our panel will look
+   at it; only a specialist who examines the child can diagnose.
+2. **`doctorReviews`** — "A doctor checks it, not a computer alone." The app measures what
+   happens in the games and prepares a first draft; a doctor on the Shohojatri panel reads it and
+   writes the result.
+3. **`onDevice`** — "Camera and microphone stay on this device." Picture and sound are never
+   recorded, saved or uploaded; only measurements are sent — numbers like "turned their head
+   after 1.2 seconds".
+4. **`waitForDoctor`** — "Your result comes after the doctor signs it." The parent sees "waiting
+   for the doctor" first; the report then carries the doctor's name, and the parent decides who
+   else sees it.
+
+Plus a note below the points: *you can stop after the questions — the doctor then reads your
+answers alone.*
+
+The review itself is authorised separately, at submit (`review_consent`, stored as
+`screenings.review_consent_at` + `review_consent_version`). That timestamp is what stands in for
+an `AccessGrant` for a panel reviewer (CLAUDE.md §2.5), so it is required: `POST /submit` returns
+409 `review_consent_required` without it.
 
 ## 3. Part 1 — Questionnaire
 
@@ -118,7 +151,9 @@ A critical item is **failed** when its concern = 1.
 - `FaceLandmarker` with `outputFaceBlendshapes` and `outputFacialTransformationMatrixes` on; `numFaces: 2` (pick the **smallest/lowest face** as the child when two faces are present, and let the parent tap to confirm the child's face during setup check).
 - `PoseLandmarker` (lite) only for Copy me and Free play. `HandLandmarker` optional.
 - `AudioClassifier` (YAMNet) on 1-s windows + raw RMS every 50 ms.
-- Never record or upload video/audio. Keep a rolling in-memory buffer only.
+- **Nothing is recorded.** Frames and audio are processed in memory and discarded; the only
+  thing that leaves the device is the numeric feature stream below. There is no `MediaRecorder`,
+  no media upload endpoint and no store for media anywhere in the app (CLAUDE.md rule 3).
 
 Per-frame record sent to the API (downsampled to 10–15 Hz):
 
@@ -184,7 +219,7 @@ Checks with live friendly feedback: camera permission, mic permission, light lev
 
 A bright animated star with a soft sound moves to **left → centre → right → centre**, 1.5 s each. For each position take the median of `yaw`, `nose_dx`, `iris_x` over the last 1 s. Fit `gaze_x = a·yaw + b·iris_x + c` by least squares to targets −1, 0, +1 (screen space; −1 = screen left as the child sees it). Valid if face present ≥ 70% of each segment and the left/right medians differ in the expected direction. If calibration fails: retry once, then fall back to `gaze_x = yaw / 25` (clamped) and mark `calibration: "fallback"` (quality → low for gaze tasks).
 
-The API fits it (`scoring.fit_calibration`), so there is one implementation: the browser uploads the calibration recording like a task (`task = "calibration"`, a `screening_tasks` row, OPEN_QUESTIONS #14) and gets the status back to decide the retry. "Expected direction": looking at screen left (the child's own left) gives a higher median `nose_dx` (head turn) or `iris_x` (eyes only) than looking right, and the fitted line must put left below right. Fallback reasons: `face_not_visible`, `wrong_direction`, `missing_targets`. A gaze task scored without a calibration uses the fallback.
+The API fits it (`scoring.fit_calibration`), so there is one implementation: the browser uploads the calibration's features like a task (`task = "calibration"`, a `screening_tasks` row, OPEN_QUESTIONS #14) and gets the status back to decide the retry. "Expected direction": looking at screen left (the child's own left) gives a higher median `nose_dx` (head turn) or `iris_x` (eyes only) than looking right, and the fitted line must put left below right. Fallback reasons: `face_not_visible`, `wrong_direction`, `missing_targets`. A gaze task scored without a calibration uses the fallback.
 
 *Browser details (B6).* A 0.5-s settle with the star in the centre, then the four 1.5-s targets with a soft chime each. The browser retries once by itself on `fallback`; an `ok` calibration goes straight to the next game.
 
@@ -297,7 +332,11 @@ Each task returns `quality = { face_pct, pose_pct, mean_luma, noise_db, calibrat
 
 The scorer sets `face_pct` / `pose_pct` (0–1), `calibration`, `valid_trials`, `status` and, when inconclusive, `reason`: `skipped | no_data | face_not_visible | body_not_visible | gaze_not_tracked | not_enough_valid_trials`. `mean_luma` and `noise_db` come from the browser's upload and are stored with the task, where the report can turn them into "Not enough light". A task with enough valid trials is `low` when the face (or pose) was seen less than 80% of the time (`quality.low_presence_share`), or when a gaze task used the calibration fallback. For T1 presence is measured in the 2 s before each call, since the gate makes the child look away in between.
 
-## 5. Scoring engine (`apps/api/app/scoring/`)
+## 5. Scoring engine — the AI draft (`apps/api/app/scoring/`)
+
+The maths in §5 and §6 is unchanged. What changed is who sees it: the `RiskResult` it produces
+is **the AI draft, clinician-only**. It is the evidence a panel doctor weighs, not the result a
+parent is given. `app/scoring/` needed no changes at all for panel review, which is the point.
 
 Pure functions, no I/O:
 
@@ -380,29 +419,214 @@ Rank task and item findings by contribution (`weight × concern`), take the top 
 
 Contribution is a finding's `points`: its share of the 0–100 score (a task: renormalised weight × concern × 100; an item: the questionnaire's share × wᵢ / Σw × cᵢ × 100). Strengths come from P items and q13 with concern 0, and from tasks whose finding is a strength. "C" items, q19 and free play describe concerns, so their absence is never listed as a strength. Strength order: critical domains first (critical items; `rtn`, `joint_attention`, `imitation`), then by the points the source would carry at full concern.
 
+### 6.6 What the parent sees
+
+The parent **never sees a number**. Not the 0-100 score, not the `score_class`, not the
+components, floors or confidence, and not the per-trial output. What they see is:
+
+- the **doctor's confirmed class** (Low / Moderate / Elevated / High), which may differ from the
+  draft's;
+- the **doctor's narrative** — their own words, in the language they wrote it in;
+- the strengths the doctor noted, and the next steps they chose;
+- the signature block: the doctor's name, registration number, specialty, organisation and the
+  date they signed.
+
+This is enforced by type, not by remembering to filter. `ParentReportOut` and `ReferralSheetOut`
+have no `result` field, `ScreeningSummary` has no `score` and no AI class, and
+`build_parent_report()` never calls `RiskResult.model_validate(...)` at all.
+`tests/test_no_score_leaks.py` walks every parent-reachable surface — including the dict the LLM
+prompt is built from — and scans it recursively by key *and* by value.
+
 ## 7. Reports
 
-Both reports are generated from the stored `RiskResult` (deterministic; no LLM needed) and rendered as print-optimised pages in the web app (`GET /screenings/{id}/report?audience=`). "Download PDF" uses the browser print dialog (reliable Bangla shaping); pages print on A4 (`@page` in `globals.css`) without the app chrome. Server-side PDF is out of scope for the POC. Both carry a report number `SJ-{yymm}-{id}` (finalize month, screening id), never the Child ID. The `parent` audience leaves out the parent's free-text note and the device details; answers, capture quality and the result are the same for both.
+**Three renderings, three endpoints, three response models.** The old `?audience=` query
+parameter is gone: a defaulted argument that decides whether a 0-100 score is in the payload is
+one mistake away from putting it in front of a parent.
 
-**Result screen** (`/[locale]/screening/{id}/result`, parent): the parent report's content on one phone screen, plus "Share with doctor" (share sheet), links to both printable reports, and "Find specialists" / "Ask about my results" shown as coming soon until §8 is built. Sharing is the primary action from Moderate up.
+| Who | Endpoint | Page | Carries |
+|---|---|---|---|
+| Parent | `GET /screenings/{id}/report` | `/screenings/{id}/report` | the doctor's verdict + signature. No score, no tables. |
+| Parent, for an appointment | `GET /screenings/{id}/referral` | `/screenings/{id}/referral` | the verdict + signature + answer table + capture quality + method note. **No score, no per-trial AI output.** |
+| Clinician | `GET /screenings/{id}/clinical-report` | `/screenings/{id}/clinician` | everything, including the draft score and every trial. |
 
-**Labels.** The class badge shows the class name (Low / Moderate / Elevated / High, কম / মাঝারি / বাড়তি / উচ্চ) next to the gauge captioned "early-signs score" and the line "the score reflects how many early signs we noticed today, not the chance of having autism". The design's "… ঝুঁকি" (risk) badge labels are not used (CLAUDE.md §2 rule 2).
+All three are deterministic (no LLM), rendered as print-optimised pages; "Download PDF" uses the
+browser print dialog (reliable Bangla shaping) and pages print on A4 without the app chrome.
+Server-side PDF is out of scope. All carry a report number `SJ-{yymm}-{id}` — the **screening**
+month, which is what a clinician wants; the approval date is a separate line.
 
-**Parent report** (`/[locale]/screenings/{id}/report`), in the parent's language:
-logo header · child name, age, date · class badge (colour + icon + label) and score gauge · "What this means" (2–3 sentences, always says it is not a diagnosis) · "What we noticed" (top concerns in plain words) · "What went well" (strengths) · next steps for the class · buttons: Share with doctor, Find specialists, Ask about my results · confidence note · footer disclaimer.
+**The clinical report is restricted.** `GET /clinical-report` is allowed only for the child's
+approved care-team *specialists* and for the doctor who reviewed this screening; anyone else gets
+403 `clinician_report_restricted`. A parent used to be able to print it, which is why the
+referral sheet exists (§12): making the score clinician-only must not take away the parent's
+ability to walk into a government hospital with a complete piece of paper.
 
-**Doctor report** (`/[locale]/screenings/{id}/clinician`, for the parent and specialists on the care team), English by default with a বাংলা toggle (`?lang=bn`: the report has its own language, independent of the app's):
-identifiers (child name, DOB, age in months, sex, informant, date, device, app & scoring version) · summary (score, class, floors applied, confidence) · questionnaire table (item, answer, concern, critical flag, "Other" text verbatim + confirmed mapping, the parent's free-text note) · per-task section (status, metrics, trial table with latencies/first looks/detections, quality) · red flags & recommendations · method note (weights, thresholds, "heuristic POC, not a validated instrument, not diagnostic") · QR code + link to the online version.
+**Result screen** (`/[locale]/screening/{id}/result`, parent): the approved report's content on
+one phone screen — the doctor's level, their findings, strengths, next steps and signature — plus
+"Share with doctor", the two printable pages, and "Find specialists" / "Ask about my results".
+Sharing is the primary action from Moderate up. Before approval the route redirects through
+`resumePath`: Pending, a retake request, or back into the flow.
 
-**Sharing:** `report_shares` with a random URL-safe token (32 bytes), stored only as its SHA-256, default expiry 30 days (the share sheet also offers 24 hours and 7 days), revocable by the parent, view count + last viewed. Because only the hash is kept, a link is shown once, when it is made; later the parent makes a new one rather than reopening an old one, and revokes by link id. Every successful open of the public link counts as a view. Public read-only route `/[locale]/share/{token}` shows the doctor report without login (not indexed by search engines); expired, revoked and unknown links each show their own message. The QR code on the printed reports encodes a link made in the same session ("Add a QR code" makes a 30-day link); without one, nothing prints there. If the specialist is on Shohojatri, the parent can instead share in-app (grants access to that screening via the normal access flow; OPEN_QUESTIONS #10, not built yet).
+**Labels.** The class badge shows the class name (Low / Moderate / Elevated / High, কম / মাঝারি /
+বাড়তি / উচ্চ). The design's "… ঝুঁকি" (risk) labels are not used (CLAUDE.md §2 rule 2). The gauge,
+the "early-signs score" caption and its note now live in `report.clinician.*` — they describe the
+draft, and the draft is clinician-only.
 
-## 8. After the result
+### 7.5 The signature
 
-**Ask about my results** — chat seeded with only this screening's `RiskResult`, answers and class definitions (`ai/prompts/results_explainer.md`). Suggested chips: "এই ফলাফলের মানে কী?" · "আমি এখন কী করব?" · "ডাক্তারকে কী জিজ্ঞেস করব?" · "বাড়িতে কী খেলতে পারি?". Rules: explain in plain language, never diagnose, never say the child does or doesn't have autism, encourage professional assessment per class, be warm and non-alarming.
+Approving a review signs it, and the signature is the doctor's **name**, registration number,
+specialty and organisation — snapshotted onto the `screening_reviews` row at approval, together
+with `approved_at`, so the report names the right clinician forever even if the account is later
+edited or deactivated. That is the whole claim, and it is an honest one: a named clinician read
+this screening and took responsibility for the conclusion.
+
+There is no cryptography and nothing to verify, so the copy says **"reviewed and signed by"** and
+never "verified", "certified" or "notarised", and there is no verify page or verification code.
+What a real, checkable e-signature would need — and why it was out of scope for the POC — is
+OPEN_QUESTIONS #28.
+
+**Withdrawal.** `POST /reviews/{id}/withdraw` (the signing doctor, or an admin) sets `revoked_at`
++ `revoked_reason` and flips the screening back to `in_review`. The parent report and the share
+page both show the withdrawal. **A parent must see a withdrawal, never a silently changed
+report.**
+
+**Sharing:** `report_shares` with a random URL-safe token (32 bytes), stored only as its
+SHA-256, default expiry 30 days (24 hours and 7 days also offered), revocable by the parent, view
+count + last viewed. Because only the hash is kept, a link is shown once, when it is made.
+`/[locale]/share/{token}` shows the **parent** report without login — it used to show the
+clinician report, which put the 0-100 score on the public internet behind nothing but a link.
+Expired, revoked and unknown links each show their own message. A share link needs a signed
+screening (409 `screening_not_approved`).
+
+## 8. Review workflow
+
+### States
+
+```
+in_progress ──submit──▶ submitted ──claim──▶ in_review ──approve+sign──▶ approved
+                            ▲                    │
+                            └──release/expire────┤
+                                                 └──request retake──▶ retake_requested
+                                                                           │
+                            in_progress ◀──parent starts retake───────────┘
+```
+
+`finalized` is **deleted**, not kept as an alias: keeping it would leave two "the parent can see
+something" states forever. `finalized_at` keeps its column name (it feeds `report_no`) but now
+means *when the AI draft was scored*.
+
+### The panel
+
+A **panel reviewer** is a specialist with `users.panel_reviewer_since` set by an admin, who must
+have a `registration_no` (422 `registration_no_required`) — it is printed on every report they
+sign. Panel review is **not** a care-team scope: a reviewer has no `AccessGrant` and never appears in the parent's Care team tab.
+
+### Access
+
+`app/core/reviews.py` has its own dependencies, and **never touches `ChildAccess`**.
+`resolve_access()` keeps returning `None` for a panel reviewer, so every existing
+`/children/{child_id}` route goes on 404-ing with no code change and no new rows. The reviewer's
+reach is bounded *structurally* by which routes opt in, rather than by a permission-table cell
+being correct. `Need.read_screening_review` / `write_screening_review` exist in `PERMISSIONS` as
+all-`False` rows only so the table stays total and a stray `authorize()` call 403s instead of
+raising `KeyError`.
+
+CLAUDE.md §9 is satisfied because the dependency writes `audit.record(...)` and commits it,
+exactly as `authorize()` does — audit is written in one new function instead of inherited from
+one existing one. The parent sees it in the child's activity feed ("Dr X reviewed a screening").
+
+Rules, in order: specialist **and** `panel_reviewer_since` **and** `is_active`, else **404** (a
+non-reviewer must not learn review 42 exists) · review missing → 404 · `child.deleted_at` → 404 ·
+held by someone else → 404 if unclaimed, **409 `review_claimed_by_other`** if claimed, so the UI
+can say "Dr X is reviewing this" · a write to a decided review → **409 `review_decided`**, because
+signed reviews are immutable.
+
+A reviewer **cannot reach** the child's profile, characteristics, grants, access requests,
+activity feed, Child ID, diagnosis, care plan, goals, medications, documents, any log or clinical
+note, the child's *other* screenings, any other screening's reports, any chat, or share-link
+creation. `tests/test_review_permissions.py` asserts all of it, plus
+`resolve_access(db, reviewer, child_id) is None` directly.
+
+### The queue
+
+`GET /reviews/queue`, oldest first. An **unclaimed** row exposes queue metadata only:
+`submitted_at`, `waiting_days`, `age_months`, `locale`, task count, `is_demo`, `attempt`. **No child name and no AI class** — showing the class would let reviewers cherry-pick
+the easy cases, and it is child data. The Child ID code appears in no review payload at all.
+
+After claiming, the reviewer sees the name, DOB/age and sex, because a clinical opinion without
+them is meaningless, and nothing else. After `release`, the ex-reviewer loses the draft
+immediately; the audit rows remain.
+
+**Claiming is atomic.** `render.yaml` sets `WEB_CONCURRENCY: 2` — two workers with no shared
+state, so an in-process lock would be wrong:
+`UPDATE screening_reviews SET reviewer_id = … WHERE id = … AND reviewer_id IS NULL`, then check
+`rowcount`. Correct on Postgres without `SELECT FOR UPDATE`, and fine on SQLite in tests. The
+loser gets 409 `review_already_claimed`.
+
+**Claims expire** after `review_claim_hours` (24). The queue treats a stale claim as free and
+`claim` steals it: the old attempt is released, keeping its half-written draft for the record, and
+a fresh attempt is claimed. Without this, a reviewer who claims and vanishes blocks a parent
+forever.
+
+### One row per attempt
+
+`screening_reviews` is append-only: release-and-reclaim and retake cycles each open
+`attempt + 1`, so history survives and a signed row is never mutated after signing. `reviewer_id` is `ON DELETE SET NULL`, not the repo's usual CASCADE — cascading a
+doctor's deletion would delete a signed clinical opinion.
+
+### The verdict
+
+`approve` validates: `confirmed_class` required, `narrative` 50-4000 characters after strip,
+`narrative_locale` required, at least one next step, `confirm: true`. Then in **one transaction**:
+write the review, snapshot the signer's name, registration number, specialty and organisation,
+set `approved` + `approved_at`, notify the parent.
+
+The doctor curates the next steps from the existing `recommendations.*` keys — which render in
+the parent's own language — plus free-text rows. Only the narrative is single-language, and it is
+stored with its locale. That is most of the translation problem solved for free.
+
+`clinical_note` is **doctor-only forever**: never in the parent report, the referral sheet or a
+share link.
+
+Three starter narrative templates per class are offered in the workspace. They are the single
+biggest determinant of whether a busy doctor finishes a review, and they are labelled as a
+starting point, never as the answer. **Every one of them needs a native-Bangla clinician's
+review** — they are flagged in `messages/_review.md`.
+
+### Retake
+
+`POST /reviews/{id}/retake` with the activities to redo and a reason the parent will read. The
+parent's `POST /screenings/{id}/retake` makes the screening editable again
+with every answer kept, removes only the flagged tasks, and clears the draft.
+
+### No SLA
+
+Review latency is the new product risk. With nobody on the panel, a parent waits indefinitely.
+The pending screen shows the real queue position and says plainly that we cannot promise a time
+because a real doctor reads every screening; `GET /admin/panel` makes the starved case visible to
+an admin. See OPEN_QUESTIONS #25-#27.
+
+## 8.1 After the result
+
+**Ask about my results** — chat seeded with only this screening's **doctor's verdict**, answers
+and class definitions (`ai/prompts/results_explainer.md`). The AI draft is not in the prompt: the
+score, `score_class`, floors, confidence and per-component points were all in that block before
+panel review existed, and a parent is one question away from the model repeating any of them.
+`tests/test_no_score_leaks.py` walks the dict this module builds — the LLM prompt is the ninth and
+least obvious parent-reachable surface. Suggested chips: "এই ফলাফলের মানে কী?" · "আমি এখন কী করব?" · "ডাক্তারকে কী জিজ্ঞেস করব?" · "বাড়িতে কী খেলতে পারি?". Rules: explain in plain language, never diagnose, never say the child does or doesn't have autism, encourage professional assessment per class, be warm and non-alarming.
 
 Built in B8:
-- Parent only (`write:screenings`), on a finalized screening, at `/[locale]/screening/{id}/chat`. One conversation per parent per screening (`conversations.mode = results`), kept so the chat is still there on return; deleting the screening deletes it.
-- The prompt is `results_explainer.md` followed by `safety.md`, plus a JSON block of this screening only: age, informant, date, demo flag, result (score, classes, floors, confidence, recommendation keys, score parts, top concerns, strengths), class bands from `config.yaml`, every shown item with its answer (and the parent's own words), the parent's note and each task's status, metrics and findings. Never the child's name (the reply says "your child"), other screenings or the companion record. The latest 12 messages go back with each question.
+- Parent only (`write:screenings`), on an **approved** screening, at
+  `/[locale]/screening/{id}/chat` — there is nothing to explain until a doctor has written a
+  conclusion (409 `screening_not_approved`). One conversation per parent per screening (`conversations.mode = results`), kept so the chat is still there on return; deleting the screening deletes it.
+- The prompt is `results_explainer.md` (version `results_explainer-3`) followed by `safety.md`,
+  plus a JSON block of this screening only: age, informant, date, demo flag, the doctor's
+  conclusion (level, their findings and its language, strengths, next-step keys, review date),
+  every shown item with its answer and whether a key question was not met, the parent's note, and
+  which games were measured. Never the child's name (the reply says "your child"), never the
+  doctor's name (that is on the signature block, where it cannot be misattributed), never other
+  screenings or the companion record. The prompt itself says **"You do not have a score"** and
+  tells the model what to say when asked for one. The latest 12 messages go back with each
+  question.
 - `POST /screenings/{id}/chat` `{message (1–1000 chars), locale}` streams SSE: `delta {text}` …, then `done {message_id}` or `error {message_key}`. The question and reply are saved together only when the reply completes. Errors before the stream starts are normal JSON errors: 503 `ai_not_configured`, 429 `ai_quota_exceeded` (daily cap), 502 `ai_unavailable`. `GET /screenings/{id}/chat` returns the history and `ai_available`.
 - The reply is plain text in the app's current language. No urgent-situation card yet (that is COMPANION_SPEC §13.4, B11); the safety rules make the reply say "call 999" itself.
 
@@ -412,7 +636,9 @@ Built in B8:
 
 `scripts/make_fixtures.py` generates synthetic frame streams for every task in two profiles — `typical` and `elevated` — plus a `noisy` profile (low light, face often missing). They are used by pytest and by **demo screening mode**, which skips the camera and replays a fixture with a short "analysing" animation. Demo mode is visibly labelled "Demo" in the UI and on the report.
 
-**Demo mode** is a per-device switch for the parent (`/settings`, or `?demo=1` / `?demo=0` on any parent page), with the profile to replay: `elevated` by default, or `typical` / `noisy` (OPEN_QUESTIONS #13). On the Part 2 intro it replaces the camera step with "Play the demo games" (`/screening/{id}/activities/demo`): for the calibration and each task the browser fetches `GET /demo/screening-tasks/{task}?profile=` and posts it unchanged to the normal upload endpoint (joint attention replays the on-screen variant), then calls finalize. Those uploads carry `demo: true`; one is enough to mark the whole screening `is_demo`, which the result, both reports, the share page and the home card show. Demo replays report `mean_luma` 128 (48 for `noisy`) and the room's background noise.
+**Demo mode** is a per-device switch for the parent (`/settings`, or `?demo=1` / `?demo=0` on any parent page), with the profile to replay: `elevated` by default, or `typical` / `noisy` (OPEN_QUESTIONS #13). On the Part 2 intro it replaces the camera step with "Play the demo games" (`/screening/{id}/activities/demo`): for the calibration and each task the browser fetches `GET /demo/screening-tasks/{task}?profile=` and posts it unchanged to the normal upload endpoint (joint attention replays the on-screen
+variant), then submits normally. The seed puts a signed demo report and a live queue row in
+place, so a doctor logging in at a pitch has something to claim (CLAUDE.md §10). Those uploads carry `demo: true`; one is enough to mark the whole screening `is_demo`, which the result, both reports, the share page and the home card show. Demo replays report `mean_luma` 128 (48 for `noisy`) and the room's background noise.
 
 The sessions are built in memory by `app/seed/screening_fixtures.py` (`fixture(profile, task)`, deterministic); `cd apps/api && uv run python -m scripts.make_fixtures` writes them as JSON task payloads to `apps/api/fixtures/screening/` (git-ignored, ≈ 4 MB). Tasks: `calibration`, `rtn`, `joint_attention` (on-screen), `joint_attention_live`, `imitation`, `gaze_preference`, `free_play`.
 - `typical`: responds to name in 0.9–1.7 s, follows 5 of 6 points, copies all 4 actions, watches the children, no repeated movement.
@@ -424,35 +650,114 @@ The sessions are built in memory by `app/seed/screening_fixtures.py` (`fixture(p
 ```
 POST   /api/v1/children                         create child (screening status)
 POST   /api/v1/screenings                       {child_id, locale, informant} → screening with the items for its age
-GET    /api/v1/children/{id}/screenings         summaries with progress (answered / total)
-DELETE /api/v1/screenings/{id}                  parent: deletes the screening and its answers
+GET    /api/v1/children/{id}/screenings         summaries with progress (no score, no AI class)
+DELETE /api/v1/screenings/{id}                  parent: deletes the screening and everything under it
 POST   /api/v1/screenings/{id}/consent          {version}
 PUT    /api/v1/screenings/{id}/answers/{item}   {option, other_text?}
-POST   /api/v1/screenings/{id}/answers/{item}/map-other   {other_text} → {status: suggested|unclear|unavailable, option, confidence, reason}
+POST   /api/v1/screenings/{id}/answers/{item}/map-other   {other_text} → {status, option, confidence, reason}
 POST   /api/v1/screenings/{id}/questionnaire    {note?} → ends Part 1
-POST   /api/v1/screenings/{id}/tasks/{task}     {frames, markers, audio_events, variant?, device?, quality?, demo?} → task status
+POST   /api/v1/screenings/{id}/tasks/{task}     {frames, markers, audio_events, variant?, device?, quality?, demo?}
 POST   /api/v1/screenings/{id}/tasks/{task}/skip
-POST   /api/v1/screenings/{id}/finalize         → the screening with its RiskResult
-GET    /api/v1/screenings/{id}                  status + tasks + result
-GET    /api/v1/screenings/{id}/report?audience=parent|clinician
+POST   /api/v1/screenings/{id}/submit           {review_consent} → score the draft, join the queue
+POST   /api/v1/screenings/{id}/retake           parent: act on a retake request → editable again
+GET    /api/v1/screenings/{id}                  status + tasks + progress (no result)
+GET    /api/v1/screenings/{id}/pending          the "waiting for the doctor" screen, with the real queue position
+GET    /api/v1/screenings/{id}/report           parent: the doctor's verdict + signature
+GET    /api/v1/screenings/{id}/referral         parent: the printable sheet for an appointment
+GET    /api/v1/screenings/{id}/clinical-report  clinicians and the reviewing doctor only
 GET    /api/v1/screenings/{id}/shares           parent: links with status, views, last viewed (never the token)
 POST   /api/v1/screenings/{id}/shares           {expires_in_days: 1|7|30} → {id, token, expires_at, …}
 DELETE /api/v1/shares/{share_id}                revoke (by id: the token is only shown once)
-GET    /api/v1/share/{token}                    public: clinician report data + expires_at
+GET    /api/v1/share/{token}                    public: the parent report + expires_at
 GET    /api/v1/demo/screening-tasks/{task}?profile=typical|elevated|noisy   parent: a sample upload (§9)
 POST   /api/v1/screenings/{id}/chat             streaming (SSE)
 GET    /api/v1/specialists/nearby
 ```
 
-Limit task payloads to 5 MB; reject otherwise (413 `payload_too_large`, checked on Content-Length before the body is read; 411 `length_required` without one).
+Reviewer (`app/routers/reviews.py`; every one is 404 for anyone not on the panel):
 
-Task uploads: `task` is `calibration` or a scored task. `variant` (`on_screen` by default, or `live`) is accepted only for joint attention and imitation, else 422 `invalid_variant`; there is no `calibration` field, because the API fits it from the calibration upload (§4.3). Frames, markers and audio events are sorted by `t` before they are stored. The calibration's status is `ok` / `fallback` (with the §4.3 reason, or `skipped`); a task's is its `TaskStatus` with the §4.9 reason. Uploading again replaces the task. `mean_luma` / `noise_db` come in `quality` and are stored with the task. Finalize needs Part 1 completed with no answer waiting for confirmation (409 `questionnaire_incomplete`); reports and share links need a finalized screening (409 `screening_not_finalized`). Public share errors: 404 `share_not_found`, 410 `share_revoked` / `share_expired`.
+```
+GET    /api/v1/reviews/queue                    oldest first
+GET    /api/v1/reviews/mine
+POST   /api/v1/reviews/{id}/claim               → 409 review_already_claimed
+POST   /api/v1/reviews/{id}/release             opens attempt + 1
+GET    /api/v1/reviews/{id}                     the workspace: child, draft, the clinician report
+PUT    /api/v1/reviews/{id}/draft               autosave
+POST   /api/v1/reviews/{id}/approve             validate → sign → notify the parent
+POST   /api/v1/reviews/{id}/retake              {tasks, reason}
+POST   /api/v1/reviews/{id}/withdraw            {reason} — the signing doctor or an admin
+GET    /api/v1/admin/panel                      admin: queued, in review, oldest wait, reviewers
+```
 
-Reads need `read:screenings` (parent, clinical members; audited for members), everything else `write:screenings` (parent only), via the COMPANION_SPEC §3.2 permission table. Writes to a finalized screening get 409 `screening_finalized`.
+Admin also gains `is_panel_reviewer` on `PATCH /admin/specialists/{id}` (both fields optional
+now).
+
+**Limits.** Task feature payloads are capped at 5 MB, checked on Content-Length before the body
+is read (413 `payload_too_large`; 411 `length_required` without one), by one middleware with a
+`(pattern, max_bytes)` table.
+
+**Task uploads** are unchanged: `variant` only for joint attention and imitation (else 422
+`invalid_variant`); frames, markers and audio events sorted by `t`; uploading again replaces the
+task.
+
+**Submit** needs Part 1 complete with nothing waiting for confirmation (409
+`questionnaire_incomplete`), `review_consent` (409 `review_consent_required`) and the current
+consent version (409 `consent_outdated`). A second submit is 409 `screening_already_submitted`.
+Reports and share links need an approved, signed screening (409 `screening_not_approved`).
+
+Error codes added by panel review: `review_consent_required`, `screening_already_submitted`,
+`screening_not_submitted`, `screening_not_approved`, `retake_not_requested`,
+`review_already_claimed`, `review_claimed_by_other`, `review_decided`, `review_withdrawn`,
+`not_a_panel_reviewer`, `registration_no_required`, `clinician_report_restricted`.
+
+Reads need `read:screenings` (parent, clinical members; audited for members), parent writes need
+`write:screenings`, and the reviewer routes use `app/core/reviews.py` instead (§8). Writes to a
+submitted screening get 409 `screening_already_submitted`.
 
 ## 11. Honest limitations (keep in reports' method note and pitch Q&A)
 
 - Weights, thresholds and items are heuristic placeholders; no sensitivity/specificity claims.
 - Calibration with Bangladeshi clinical data (Year 2 plan) is required before any real-world use.
 - Before a pilot, consider licensing a validated instrument with an established Bangla version (check its licence terms for app use) and compare against it.
-- Lighting, camera angle, child mood and phone quality strongly affect measurements — hence quality gating and confidence.
+- Lighting, camera angle, child mood and phone quality strongly affect measurements — hence
+  quality gating and confidence.
+- **A signed report raises the stakes on every line above.** The instrument is still heuristic
+  and uncalibrated; what the signature attests to is the *doctor's* conclusion, and the doctor's
+  judgement now carries the report.
+- **The report's authority rests entirely on the named doctor.** The signature is their name,
+  registration number and the date, snapshotted at approval — there is nothing to check it
+  against, no cryptography and no verification page. A reader who doubts a report has to contact
+  the clinician or the Shohojatri team. That is a deliberate POC trade-off (§7.5,
+  OPEN_QUESTIONS #28), and it must never be described as validating the scoring.
+- **There is no reviewer SLA.** With nobody on the panel, a parent waits indefinitely. The
+  pending screen is honest about it; who staffs the panel is OPEN_QUESTIONS #25.
+- **The doctor never sees the child.** They read numbers and the parent's answers, not a
+  consultation and not a recording — so a measurement that is wrong for a reason only a human eye
+  would catch (the sibling called the child's name, the phone was propped at an angle) reaches
+  them as a plausible number. Their answer is a retake request, which costs the parent another
+  session. Whether a clinician should sign an opinion on that basis at all is a clinical and
+  liability question we have not answered (OPEN_QUESTIONS #26), and recording the activities so
+  they could watch them was cut from the POC (OPEN_QUESTIONS #29).
+
+## 12. The parent's referral sheet
+
+`/[locale]/screenings/{id}/referral`, `GET /screenings/{id}/referral`, `ReferralSheetOut`.
+
+Before panel review a parent could print the full clinical report and carry it to an appointment.
+Making the score clinician-only would have taken that away, which is a real regression for a
+parent walking into a government hospital with a piece of paper. This is the replacement.
+
+**Carries:** the signing doctor's name, registration number, specialty, organisation and
+signature block; the confirmed class; the doctor's narrative and strengths; the next steps; the
+full questionnaire answer table (the parent's own words and any confirmed AI mapping included);
+the per-task capture-quality table; the method note; and the §11 limitations.
+
+**Omits:** the 0-100 score, `score_class`, components, floors, confidence, and every per-trial AI
+output — latencies, first looks, detections — plus the per-item `concern` weight. It is built from
+the clinical builder's tables rather than from `ParentReportOut`, because those tables already
+exist there, but it is a **separate pydantic model** (`ReferralItem`, not `ReportItem`) so, like
+`ParentReportOut`, it structurally cannot carry a score. `tests/test_no_score_leaks.py` covers it
+as a parent-reachable surface.
+
+In the app's language, like the parent report (the clinician report is the one with its own
+`?lang=` toggle).

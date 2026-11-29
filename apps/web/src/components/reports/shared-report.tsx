@@ -9,11 +9,9 @@ import { LanguageToggle } from "@/components/ui/language-toggle";
 import { StateView } from "@/components/ui/state-view";
 import { ApiRequestError } from "@/lib/api/client";
 import { useErrorMessage } from "@/lib/api/error-message";
-import { useWebOrigin } from "@/lib/app/web-origin";
-import { usePathname } from "@/lib/i18n/navigation";
 import { useSharedReport } from "@/lib/screening/queries";
 
-import { ClinicianReport } from "./clinician-report";
+import { ParentReport } from "./parent-report";
 import { ReportLanguage, ReportToolbar } from "./report-frame";
 
 const CLOSED = {
@@ -22,7 +20,12 @@ const CLOSED = {
   share_not_found: { title: "notFoundTitle", message: "notFound" },
 } as const;
 
-/** `/share/[token]`: what a doctor sees when the parent sends a link. Read-only, no account. */
+/**
+ * `/share/[token]`: what a doctor sees when the parent sends a link. Read-only, no account.
+ *
+ * It renders the **parent** report. It used to render the clinician report, which put the
+ * 0-100 draft score on the public internet behind nothing but a link.
+ */
 export function SharedReportPage({
   token,
   lang,
@@ -37,8 +40,6 @@ export function SharedReportPage({
   const errorMessage = useErrorMessage();
   const format = useFormatter();
   const locale = useLocale();
-  const pathname = usePathname();
-  const origin = useWebOrigin();
   const query = useSharedReport(token);
   const wordmark = locale === "en" ? "/brand/wordmark_en.png" : "/brand/wordmark_bn.png";
 
@@ -82,10 +83,7 @@ export function SharedReportPage({
         </div>
         <ReportToolbar lang={lang} />
         <ReportLanguage lang={lang} messages={messages}>
-          <ClinicianReport
-            report={report}
-            link={{ url: `${origin}/${locale}${pathname}`, expiresAt }}
-          />
+          <ParentReport report={report} />
         </ReportLanguage>
       </>
     );

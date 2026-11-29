@@ -1,19 +1,32 @@
 from datetime import datetime
 from enum import StrEnum
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from sqlalchemy import JSON, Boolean, ForeignKey, Integer, String, Text, UniqueConstraint
 from sqlalchemy import Enum as SAEnum
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.models.base import Base, UtcDateTime, utcnow
+
+if TYPE_CHECKING:  # relationships only; importing it here would be circular
+    from app.models.review import ScreeningReview
 from app.models.chat import Conversation
 from app.models.user import Locale
 
 
 class ScreeningStatus(StrEnum):
-    in_progress = "in_progress"
-    finalized = "finalized"
+    """SCREENING_SPEC §8. The AI scores a draft; a panel doctor decides what the parent sees."""
+
+    in_progress = "in_progress"  # the parent is filling it in
+    submitted = "submitted"  # AI draft computed, waiting in the shared review queue
+    in_review = "in_review"  # claimed by a panel reviewer
+    retake_requested = "retake_requested"  # the doctor asked for some activities again
+    approved = "approved"  # signed by the doctor, and only now parent-visible
+
+
+class ReviewDecision(StrEnum):
+    approved = "approved"
+    retake = "retake"
 
 
 class Informant(StrEnum):
@@ -50,7 +63,17 @@ class Screening(Base):
     result_json: Mapped[dict[str, Any] | None] = mapped_column(JSON)
     scoring_version: Mapped[str | None] = mapped_column(String(40))
     created_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utcnow)
+    # When the AI draft was scored. Kept under its original name because `report_no` is derived
+    # from it and a clinician wants the month the child was screened, not the month of approval.
     finalized_at: Mapped[datetime | None] = mapped_column(UtcDateTime)
+    # --- review (SCREENING_SPEC §8) ---
+    submitted_at: Mapped[datetime | None] = mapped_column(UtcDateTime)
+    approved_at: Mapped[datetime | None] = mapped_column(UtcDateTime)
+    # The parent's explicit authorisation, at submit, for a panel doctor to read this
+    # screening's measurements and the draft. This is what stands in for an AccessGrant
+    # (CLAUDE.md §2.5).
+    review_consent_at: Mapped[datetime | None] = mapped_column(UtcDateTime)
+    review_consent_version: Mapped[str | None] = mapped_column(String(40))
 
     # ORM cascade, so deleting a screening removes its answers on SQLite too (no FK pragma).
     answers: Mapped[list["ScreeningAnswer"]] = relationship(
@@ -64,6 +87,9 @@ class Screening(Base):
     )
     # "Ask about my results" chats: deleting the screening deletes what was said about it.
     conversations: Mapped[list["Conversation"]] = relationship(cascade="all, delete-orphan")
+    reviews: Mapped[list["ScreeningReview"]] = relationship(
+        back_populates="screening", cascade="all, delete-orphan", order_by="ScreeningReview.attempt"
+    )
 
 
 class ScreeningAnswer(Base):
@@ -92,7 +118,7 @@ class ScreeningAnswer(Base):
 
 class ScreeningTask(Base):
     """The latest upload (or skip) of one Part 2 activity, including the calibration recording
-    (OPEN_QUESTIONS #14). `payload_json` keeps the extracted features (never media) so finalize
+    (OPEN_QUESTIONS #14). `payload_json` keeps the extracted features (never media) so submit
     can score every task again with the final calibration; `result_json` is the score at upload,
     which the browser uses to decide on a retry."""
 
