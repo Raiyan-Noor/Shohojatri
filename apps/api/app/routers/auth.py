@@ -121,7 +121,13 @@ def logout(db: DbSession, response: Response, refresh_token: RefreshCookie = Non
     return OkResponse()
 
 
-@router.post("/password-reset/request", operation_id="requestPasswordReset")
+# Without demo mode `demo_code` is omitted, not null: the answer then carries the same two keys
+# for every number, which is what keeps it from revealing who has an account.
+@router.post(
+    "/password-reset/request",
+    operation_id="requestPasswordReset",
+    response_model_exclude_none=True,
+)
 def request_password_reset(
     body: PasswordResetRequest, request: Request, db: DbSession
 ) -> PasswordResetStarted:
