@@ -279,7 +279,8 @@ def send_sms_batch(db: Session, campaign: Campaign) -> BatchResult:
             recipient.sms_state = SmsState.failed
             result.failed += 1
         else:
-            recipient.sms_reference_no = sent.reference_no
+            # The column predates the contract check; it holds AppLink's requestId.
+            recipient.sms_reference_no = sent.request_id or None
             recipient.sms_state = SmsState.sent
             recipient.sms_sent_at = utcnow()
             result.sent += 1

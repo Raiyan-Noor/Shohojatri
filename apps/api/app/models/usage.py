@@ -82,10 +82,11 @@ class AppLinkEventKind(StrEnum):
     sms_inbound = "sms_inbound"
     subscription_notification = "subscription_notification"
     delivery_report = "delivery_report"
+    charging_notification = "charging_notification"
 
 
 class AppLinkEvent(Base):
-    """A callback AppLink made to us (app/routers/sms.py).
+    """A callback AppLink made to us (app/routers/sms.py, app/routers/payments.py).
 
     Recorded rather than trusted: these endpoints are unauthenticated and AppLink signs
     nothing, so a payload may only ever add a row here, update a delivery state, or withdraw

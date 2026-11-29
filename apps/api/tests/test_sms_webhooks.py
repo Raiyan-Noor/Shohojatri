@@ -104,7 +104,7 @@ def test_garbage_is_acknowledged_not_rejected(
     response = post(client, path, payload)
 
     assert response.status_code == 200
-    assert response.json() == {"statusCode": "S1000"}
+    assert response.json() == {"statusCode": "S1000", "statusDetail": "Success"}
     assert db.scalar(select(func.count()).select_from(AppLinkEvent)) == 1
 
 
@@ -145,7 +145,20 @@ def test_the_stored_payload_has_the_number_redacted(client: TestClient, db: Sess
 
 @pytest.mark.parametrize(
     "message",
-    ["STOP", "stop", " Stop ", "STOP please", "unsub", "UNSUBSCRIBE", "off", "cancel", "বন্ধ", "না"],
+    [
+        "STOP",
+        "stop",
+        " Stop ",
+        "STOP please",
+        "unsub",
+        "UNSUBSCRIBE",
+        "off",
+        "cancel",
+        "বন্ধ",
+        "না",
+        "sjbd STOP",
+        "SJBD বন্ধ",
+    ],
 )
 def test_a_stop_text_withdraws_both_channels(
     client: TestClient, subscriber: User, db: Session, message: str
@@ -161,10 +174,15 @@ def test_a_stop_text_withdraws_both_channels(
     event = db.scalar(select(SmsConsentEvent))
     assert event is not None
     assert event.source == ConsentSource.sms_stop
-    assert event.detail_json["keyword"] == message.strip().split()[0].lower()
+    assert (
+        event.detail_json["keyword"]
+        == message.lower().split()[-1 if message.lower().startswith("sjbd") else 0]
+    )
 
 
-@pytest.mark.parametrize("message", ["hello", "what is this", "STOPPED", "information please"])
+@pytest.mark.parametrize(
+    "message", ["hello", "what is this", "STOPPED", "information please", "sjbd", "sjbd hello"]
+)
 def test_an_ordinary_text_changes_nothing(
     client: TestClient, subscriber: User, db: Session, message: str
 ) -> None:
@@ -306,6 +324,8 @@ def sent_recipient(db: Session, make_user: MakeUser) -> CampaignRecipient:
     [
         ("DELIVERED", SmsState.delivered),
         ("delivered", SmsState.delivered),
+        ("DELIVRD", SmsState.delivered),
+        ("UNDELIV", SmsState.undelivered),
         ("UNDELIVERED", SmsState.undelivered),
         ("EXPIRED", SmsState.undelivered),
         ("REJECTED", SmsState.undelivered),
@@ -319,7 +339,7 @@ def test_a_report_moves_that_one_row(
     status: str,
     expected: SmsState,
 ) -> None:
-    post(client, REPORTS, {"referenceNo": "SMS1", "deliveryStatus": status})
+    post(client, REPORTS, {"requestId": "SMS1", "deliveryStatus": status})
 
     db.expire_all()
     recipient = db.get(CampaignRecipient, sent_recipient.id)
@@ -367,11 +387,50 @@ def test_a_report_does_not_need_login(
 
 
 def test_a_flood_is_rate_limited(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
-    import app.routers.sms as sms_router
+    import app.core.applink_webhooks as webhooks
 
-    monkeypatch.setattr(sms_router, "WEBHOOK_HITS_PER_HOUR", 3)
+    monkeypatch.setattr(webhooks, "WEBHOOK_HITS_PER_HOUR", 3)
 
     codes = [post(client, SUBSCRIPTION, {}).status_code for _ in range(5)]
 
     assert codes[:3] == [200, 200, 200]
     assert codes[3:] == [429, 429]
+
+
+def test_the_api_key_in_a_subscription_notification_is_never_stored(
+    client: TestClient, db: Session
+) -> None:
+    """AppLink puts our own password in this callback's body (Applink skill, 07-callbacks)."""
+    post(
+        client,
+        SUBSCRIPTION,
+        {
+            "timeStamp": "20261129082110",
+            "version": "1.0",
+            "applicationId": "APP_000375",
+            "password": "the-real-api-key",
+            "subscriberId": SUBSCRIBER,
+            "frequency": "monthly",
+            "status": "REGISTERED",
+        },
+    )
+
+    event = db.scalar(select(AppLinkEvent))
+    assert event is not None
+    assert "password" not in event.payload_json
+    assert "the-real-api-key" not in str(event.payload_json)
+    assert event.payload_json["status"] == "REGISTERED"
+
+
+@pytest.mark.parametrize("status", ["ACCEPTED", "ACCEPTD", "UNKNOWN"])
+def test_an_interim_report_leaves_the_row_sent(
+    client: TestClient, sent_recipient: CampaignRecipient, db: Session, status: str
+) -> None:
+    """ACCEPTED means the network took it, not that it arrived, nor that it failed."""
+    post(client, REPORTS, {"requestId": "SMS1", "deliveryStatus": status})
+
+    db.expire_all()
+    recipient = db.get(CampaignRecipient, sent_recipient.id)
+    assert recipient is not None
+    assert recipient.sms_state == SmsState.sent
+    assert recipient.sms_report_at is None

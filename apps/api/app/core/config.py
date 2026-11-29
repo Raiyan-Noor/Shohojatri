@@ -53,6 +53,11 @@ class Settings(BaseSettings):
     applink_proxy_url: str = ""
     # Shared secret in the webhook URLs registered with AppLink; they have no signature.
     applink_webhook_secret: str = ""
+    # CaaS mobile-account charging (app/core/caas.py). Provisioned per app on AppLink's side,
+    # so it is off until the app is approved for it, even with working credentials.
+    applink_caas_enabled: bool = False
+    # Charges one user may *start* per hour. Each start texts them an OTP.
+    caas_starts_per_user: int = 5
 
     # OTP password reset. A code costs the subscriber money, so these are deliberately tight.
     otp_daily_cap_per_phone: int = 3  # per Bangladesh day
@@ -129,6 +134,11 @@ class Settings(BaseSettings):
             )
         if self.applink_configured and not self.applink_base_url.startswith("https://"):
             problems.append("APPLINK_BASE_URL must be https:// when AppLink is configured")
+        # A charge settles only through the charging notification, which needs the secret.
+        if self.applink_caas_enabled and not self.applink_configured:
+            problems.append("APPLINK_CAAS_ENABLED needs APPLINK_APPLICATION_ID and _PASSWORD")
+        if self.applink_caas_enabled and not self.applink_webhook_secret:
+            problems.append("APPLINK_CAAS_ENABLED needs APPLINK_WEBHOOK_SECRET")
         # A locally generated code shown on screen is a demo aid, never a production login path.
         if self.otp_demo_mode:
             problems.append("OTP_DEMO_MODE must be off in production")

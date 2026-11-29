@@ -348,16 +348,57 @@ def test_verify_otp_reports_the_subscription_status(
     assert seen[0].url.path == "/otp/verify"
 
 
-def test_send_sms_posts_the_message(
+def _sms_ok(entry_code: str = "S1000") -> Handler:
+    """AppLink's published SMS Send response (hSenid Applink skill, sms-send)."""
+    return ok(
+        version="1.0",
+        requestId="101901031657410007",
+        destinationResponses=[
+            {
+                "timeStamp": "20190103165801",
+                "address": "tel:8801912345678",
+                "messageId": "101901031657410007",
+                "statusCode": entry_code,
+                "statusDetail": "Success" if entry_code == "S1000" else "Failed",
+            }
+        ],
+    )
+
+
+def test_a_failed_recipient_under_a_top_level_success_is_a_failure(
     configured: None, mock_applink: Callable[[Handler], list[httpx.Request]]
 ) -> None:
-    seen = mock_applink(ok(referenceNo="SMS1"))
+    mock_applink(_sms_ok(entry_code="E1325"))
+
+    with pytest.raises(applink.AppLinkStatusError) as caught:
+        applink.send_sms("tel:8801912345678", "hello")
+
+    assert caught.value.status_code == "E1325"
+
+
+def test_a_sent_sms_without_a_request_id_is_still_sent(
+    configured: None, mock_applink: Callable[[Handler], list[httpx.Request]]
+) -> None:
+    """The message has gone; raising would invite a resend the subscriber pays for twice."""
+    mock_applink(ok())
+
+    assert applink.send_sms("tel:8801912345678", "hello").request_id == ""
+
+
+def test_send_sms_posts_the_published_body(
+    configured: None, mock_applink: Callable[[Handler], list[httpx.Request]]
+) -> None:
+    seen = mock_applink(_sms_ok())
     bangla = "আপনার শিশুর জন্য একটি নতুন তথ্য আছে।"
 
     result = applink.send_sms("tel:8801912345678", bangla)
 
-    assert result.reference_no == "SMS1"
+    assert result.request_id == "101901031657410007"
     body = json.loads(seen[0].content)
     assert body["message"] == bangla
-    assert body["subscriberId"] == "tel:8801912345678"
+    # An array even for one recipient, and every value a string.
+    assert body["destinationAddresses"] == ["tel:8801912345678"]
+    assert body["version"] == "1.0"
+    assert body["deliveryStatusRequest"] == "1"
+    assert "subscriberId" not in body
     assert seen[0].url.path == "/sms/send"

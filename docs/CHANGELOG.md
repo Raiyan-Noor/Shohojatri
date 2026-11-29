@@ -1,5 +1,28 @@
 # Changelog
 
+## Mobile-balance payments (AppLink CaaS) and AppLink contract fixes (2026-11-29)
+
+- **CaaS charging rails** (COMPANION_SPEC §18), built so the AppLink app can be registered and
+  approved: `caas_debit`/`caas_verify` in `applink/client.py`, a `caas_charges` ledger (migration
+  `c4a5e2d17b88`), `app/core/caas.py`, and `POST /payments/mobile`, `POST /payments/{id}/verify`,
+  `GET /payments/{id}`, `GET /payments/products`, plus the `POST /caas/charging-notification`
+  webhook. Off behind `APPLINK_CAAS_ENABLED`, and **no product is defined**: the screening's
+  ৳250 is outside AppLink's published ৳2-৳10 one-off range (OPEN_QUESTIONS #30).
+- Only a charging notification for the full amount makes a charge `charged`, and only for a
+  charge the parent already entered a code for. Timeouts leave the row `unknown`; nothing ever
+  starts a second debit.
+- **Fixed against AppLink's published contract** (hSenid's Applink skill): `/sms/send` now sends
+  `destinationAddresses` (an array), `version` and `deliveryStatusRequest`, and reads `requestId`
+  and the per-recipient `destinationResponses`. Before, a successful send would have raised and
+  been marked failed after the parent had been charged. The subscription notification carries
+  our API key, which was being stored in `applink_events`; it is now dropped. Delivery reports
+  accept `DELIVRD`, and `ACCEPTED`/`UNKNOWN` no longer mark a message undelivered. Callback acks
+  include `statusDetail`.
+- The URL secret, rate limit and redacted record shared by every AppLink callback moved to
+  `app/core/applink_webhooks.py`.
+- Error strings for the new codes in both languages. No parent UI yet: it comes with the first
+  product.
+
 ## Hosting: Render → DigitalOcean Droplet (2026-11-29)
 
 - The API and Postgres move to one DigitalOcean Droplet in Singapore (`deploy/droplet/`): Caddy

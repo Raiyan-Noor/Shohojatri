@@ -222,3 +222,16 @@ a doctor should sign an opinion without video at all (#26), not how to store the
   server-held keys made "verified" mean less than it sounded. The trims are #28 and #29; the
   code is in the history if it is ever wanted back.
 - B4: frequency items show the spec's four cards (§3.1: "Rarely or never" is one card). The design's question frame (04a) splits it into "খুব কম" and "কখনো না"; the spec wins.
+
+### 30. What, if anything, to sell by mobile balance
+AppLink CaaS is wired up (COMPANION_SPEC §18) so the app can be approved, but **no product is
+defined**. AppLink's own blog ("Carrier billing: the payment method everyone has", Aug 2026) gives
+a one-off charge range of **৳2-৳10** and a recurring subscription range of ৳1-৳70 per cycle, with
+a revenue share to the developer of 40% below ৳50,000/month, 45% to ৳99,999 and 50% above, after
+regulatory taxes. That rules out the ৳250 screening fee, which needs a payment gateway (bKash,
+Nagad or SSLCommerz) instead. Still unconfirmed, and needed before any real charge: the per-
+subscriber daily or monthly limit, whether postpaid numbers can be charged, how a refund is made
+(there is no published refund API), settlement timing, and the maximum `externalTrxId` length
+(we send 22 digits). Our users are often low-income parents (#22).
+**Default:** the product list stays empty and `APPLINK_CAAS_ENABLED=false` until a product, its
+price and its refund path are decided. · payments

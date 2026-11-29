@@ -1147,6 +1147,105 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/payments/products": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Products
+         * @description What can be paid for by mobile balance. Empty when CaaS is not switched on.
+         */
+        get: operations["listCaasProducts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payments/mobile": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start Charge
+         * @description Texts the parent an OTP for the amount they confirmed. Charges nothing yet.
+         */
+        post: operations["startCaasCharge"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payments/{charge_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Charge
+         * @description Polled after verify: `submitted` and `unknown` become final when AppLink notifies us.
+         */
+        get: operations["getCaasCharge"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/payments/{charge_id}/verify": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Verify Charge */
+        post: operations["verifyCaasCharge"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/caas/charging-notification": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Charging Notification
+         * @description AppLink's word on what a charge actually took. Guarded by the URL secret like the SMS
+         *     callbacks, and further limited: it can settle only a charge the parent has already entered
+         *     an OTP for, so a forged call cannot mark a fresh charge paid.
+         */
+        post: operations["caasChargingNotification"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/screenings/{screening_id}/report": {
         parameters: {
             query?: never;
@@ -1663,8 +1762,7 @@ export interface components {
          * AppLinkAck
          * @description What AppLink's callbacks expect back. Anything else and it retries.
          *
-         *     The exact shape is confirmed against dev.applink.com.bd/docs/sms when the app is approved;
-         *     S1000 is their success code everywhere else in the API.
+         *     The shape every AppLink callback contract publishes (hSenid's Applink skill, 07-callbacks).
          */
         AppLinkAck: {
             /**
@@ -1673,6 +1771,12 @@ export interface components {
              * @constant
              */
             statusCode?: "S1000";
+            /**
+             * Statusdetail
+             * @default Success
+             * @constant
+             */
+            statusDetail?: "Success";
         };
         /**
          * ApproveAccessRequest
@@ -1725,6 +1829,49 @@ export interface components {
             skipped: number;
             /** Remaining */
             remaining: number;
+        };
+        /**
+         * CaasChargeOut
+         * @description Never carries the correlator or AppLink's ids: those stay on the server.
+         */
+        CaasChargeOut: {
+            /** Id */
+            id: number;
+            /** Product */
+            product: string;
+            /** Amount */
+            amount: string;
+            /** Currency */
+            currency: string;
+            state: components["schemas"]["CaasChargeState"];
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Settled At */
+            settled_at: string | null;
+        };
+        /**
+         * CaasChargeState
+         * @enum {string}
+         */
+        CaasChargeState: "initiated" | "otp_sent" | "submitted" | "unknown" | "charged" | "partial" | "expired" | "failed";
+        /** CaasProductOut */
+        CaasProductOut: {
+            /** Key */
+            key: string;
+            /** Name Bn */
+            name_bn: string;
+            /** Name En */
+            name_en: string;
+            /** Amount */
+            amount: string;
+            /**
+             * Currency
+             * @default BDT
+             */
+            currency?: string;
         };
         /**
          * CampaignAudience
@@ -1953,6 +2100,11 @@ export interface components {
              * @default false
              */
             sms_available?: boolean;
+            /**
+             * Caas Available
+             * @default false
+             */
+            caas_available?: boolean;
         };
         /**
          * ClinicalReportOut
@@ -2945,6 +3097,8 @@ export interface components {
              * Format: date-time
              */
             expires_at: string;
+            /** Demo Code */
+            demo_code?: string | null;
         };
         /** PasswordResetVerified */
         PasswordResetVerified: {
@@ -3778,6 +3932,13 @@ export interface components {
             /** Panel Reviewer Since */
             panel_reviewer_since?: string | null;
         };
+        /** StartCaasChargeRequest */
+        StartCaasChargeRequest: {
+            /** Product */
+            product: string;
+            /** Amount */
+            amount: string;
+        };
         /**
          * SubmitScreeningRequest
          * @description `review_consent` is the parent authorising a panel doctor to read this screening's
@@ -4001,6 +4162,11 @@ export interface components {
             sms_stopped_at?: string | null;
             /** Panel Reviewer Since */
             panel_reviewer_since?: string | null;
+        };
+        /** VerifyCaasChargeRequest */
+        VerifyCaasChargeRequest: {
+            /** Otp */
+            otp: string;
         };
         /** WithdrawRequest */
         WithdrawRequest: {
@@ -6235,6 +6401,169 @@ export interface operations {
         };
     };
     smsDeliveryReport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    [key: string]: unknown;
+                };
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AppLinkAck"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    listCaasProducts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CaasProductOut"][];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    startCaasCharge: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StartCaasChargeRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CaasChargeOut"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    getCaasCharge: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                charge_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CaasChargeOut"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    verifyCaasCharge: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                charge_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VerifyCaasChargeRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CaasChargeOut"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    caasChargingNotification: {
         parameters: {
             query?: never;
             header?: never;

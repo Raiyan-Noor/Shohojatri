@@ -1,8 +1,10 @@
 """The only module that calls Banglalink AppLink (CLAUDE.md §5).
 
-Three operations: request an OTP, verify one, send an SMS. Every call is a POST carrying
-`applicationId` and the API key in the JSON body — AppLink uses no tokens and no Authorization
-header, so these credentials must never reach the web app.
+Five operations: request an OTP, verify one, send an SMS, and the two halves of a
+CaaS mobile-account charge (debit, which only sends an OTP; verify, which moves the money).
+
+Every call is a POST carrying `applicationId` and the API key in the JSON body — AppLink uses
+no tokens and no Authorization header, so these credentials must never reach the web app.
 
 Without credentials the app still runs: callers get AppLinkNotConfiguredError and fall back,
 exactly as `ai/llm.py` does without an OpenAI key.
@@ -60,12 +62,27 @@ class OtpVerify:
 
 @dataclass(frozen=True)
 class SmsSend:
-    reference_no: str
+    # AppLink's `requestId`: what support traces on and what the delivery report carries back.
+    request_id: str
+
+
+@dataclass(frozen=True)
+class CaasDebit:
+    # The `referenceNo` that `caas_verify` needs. A capability: it never leaves the server.
+    request_correlator: str
+    # AppLink's own transaction id, for support.
+    internal_trx_id: str
 
 
 def is_configured() -> bool:
     settings = get_settings()
     return bool(settings.applink_application_id and settings.applink_password)
+
+
+def caas_configured() -> bool:
+    """CaaS is provisioned per app: calling it unprovisioned is E1309, so it is switched on
+    separately, and only on top of working credentials."""
+    return is_configured() and get_settings().applink_caas_enabled
 
 
 @lru_cache
@@ -83,8 +100,13 @@ def _client(base_url: str, timeout: float, proxy: str) -> httpx.Client:
     )
 
 
-def _post(path: str, operation: str, **payload: Any) -> dict[str, Any]:
+def _post(
+    path: str, operation: str, accept: frozenset[str] = frozenset({status.SUCCESS}), **payload: Any
+) -> dict[str, Any]:
     """POSTs with our credentials and returns the parsed body, or raises.
+
+    `accept` is the set of codes that count as this call working: S1000 everywhere except CaaS
+    OTP generation, whose expected answer is P1003 (pending).
 
     Raises AppLinkNotConfiguredError, AppLinkError (transport or unusable body) or
     AppLinkStatusError (a real AppLink failure code).
@@ -122,7 +144,7 @@ def _post(path: str, operation: str, **payload: Any) -> dict[str, Any]:
     if not isinstance(status_code, str) or not status_code:
         logger.error("AppLink %s returned no statusCode (HTTP %s)", operation, response.status_code)
         raise AppLinkError(f"{operation}: no statusCode in body")
-    if not status.is_success(status_code):
+    if status_code not in accept:
         status.log(status_code, operation, reference_no=parsed.get("referenceNo"))
         raise AppLinkStatusError(status_code, str(parsed.get("statusDetail") or ""))
     return parsed
@@ -157,6 +179,76 @@ def verify_otp(reference_no: str, otp: str) -> OtpVerify:
 
 
 def send_sms(subscriber_id: str, message: str) -> SmsSend:
-    """Sends one MT SMS. Caller checks consent and paces the sending; this just sends."""
-    parsed = _post("/sms/send", "sms/send", subscriberId=subscriber_id, message=message)
-    return SmsSend(reference_no=_reference_no(parsed, "sms/send"))
+    """Sends one MT SMS. Caller checks consent and paces the sending; this just sends.
+
+    Unlike OTP, SMS Send takes an *array* `destinationAddresses` and a `version`, and answers
+    with a `requestId` plus one `destinationResponses` entry per address. A top-level S1000 can
+    still carry a failed entry, so our one recipient's entry decides the outcome.
+    """
+    parsed = _post(
+        "/sms/send",
+        "sms/send",
+        version="1.0",
+        destinationAddresses=[subscriber_id],
+        message=message,
+        # Asks for the report that moves the campaign row to delivered/undelivered.
+        deliveryStatusRequest="1",
+    )
+    entries = parsed.get("destinationResponses")
+    entry = entries[0] if isinstance(entries, list) and entries else None
+    if isinstance(entry, dict):
+        entry_code = entry.get("statusCode")
+        if isinstance(entry_code, str) and entry_code and not status.is_success(entry_code):
+            status.log(entry_code, "sms/send", reference_no=parsed.get("requestId"))
+            raise AppLinkStatusError(entry_code, str(entry.get("statusDetail") or ""))
+    request_id = parsed.get("requestId")
+    if request_id is None or not str(request_id).strip():
+        # The message has gone, so the caller must not resend; without the id we just cannot
+        # match its delivery report.
+        logger.warning("AppLink sms/send succeeded without a requestId")
+        return SmsSend(request_id="")
+    return SmsSend(request_id=str(request_id))
+
+
+def caas_debit(external_trx_id: str, subscriber_id: str, amount: str) -> CaasDebit:
+    """Step one of a mobile-account charge. **Despite its name this charges nothing**: AppLink
+    reserves the amount and texts the subscriber an OTP, answering P1003.
+
+    `external_trx_id` must already be saved by the caller, so a timeout here can be reconciled
+    from the charging notification instead of tempting anyone to start a second charge.
+    """
+    parsed = _post(
+        "/caas/direct/debit",
+        "caas/direct/debit",
+        # S1000 is in this endpoint's published list too; it means the same: pending.
+        accept=frozenset({status.PENDING, status.SUCCESS}),
+        externalTrxId=external_trx_id,
+        amount=amount,
+        paymentInstrumentName="Mobile Account",
+        subscriberId=subscriber_id,
+        Currency="BDT",  # capital C, exactly as published
+    )
+    echoed = parsed.get("externalTrxId")
+    if echoed is not None and str(echoed) != external_trx_id:
+        raise AppLinkError("caas/direct/debit: echoed a different externalTrxId")
+    correlator = parsed.get("requestCorrelator")
+    if correlator is None or not str(correlator).strip():
+        raise AppLinkError("caas/direct/debit: pending without a requestCorrelator")
+    return CaasDebit(
+        request_correlator=str(correlator),
+        internal_trx_id=str(parsed.get("internalTrxId") or ""),
+    )
+
+
+def caas_verify(request_correlator: str, otp: str, subscriber_id: str) -> None:
+    """Step two: the subscriber's code. On S1000 the charge is *submitted*; it is settled only
+    by the charging notification. A wrong code raises AppLinkStatusError("E1850") and may be
+    retried against the same correlator — never by starting a new debit."""
+    _post(
+        "/caas/otp/verify",
+        "caas/otp/verify",
+        # Named referenceNo here, but it is the debit's requestCorrelator (E1855 otherwise).
+        referenceNo=request_correlator,
+        otp=otp,
+        sourceAddress=subscriber_id,
+    )

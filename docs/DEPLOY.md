@@ -356,6 +356,21 @@ answer 404 on purpose.
 A webhook payload can only record an event, move a delivery state or switch someone's messages
 off. It can never change a password, grant access or create a session.
 
+### Mobile-balance payments (CaaS)
+
+When registering the app, enable CaaS on the **CHARGING** tab and give it this charging
+notification URL (same secret as the SMS webhooks):
+
+```
+https://api.example.org/api/v1/caas/charging-notification?k=<APPLINK_WEBHOOK_SECRET>
+```
+
+Once AppLink approves CaaS for the app, `sh deploy/droplet/set-env.sh APPLINK_CAAS_ENABLED true`.
+`GET /api/v1/client-config` then reports `"caas_available": true`. Nothing can be bought until a
+product is added to `app/core/caas_products.py` (COMPANION_SPEC §18, OPEN_QUESTIONS #30). While
+the app is in Limited Production only whitelisted numbers can be charged (`E1343`); test with a
+team SIM, and expect a real charge on it.
+
 ### The first live test
 
 1. Set both credentials with `set-env.sh`; confirm `GET /api/v1/client-config` reports

@@ -28,6 +28,7 @@ from app.models.messaging import (
     SmsConsentEvent,
     SmsState,
 )
+from app.models.payments import CaasCharge, CaasChargeState
 from app.models.review import ScreeningReview
 from app.models.screening import (
     Informant,
@@ -56,6 +57,8 @@ __all__ = [
     "AppLinkEventKind",
     "AuditLog",
     "Base",
+    "CaasCharge",
+    "CaasChargeState",
     "Campaign",
     "CampaignAudience",
     "CampaignKind",

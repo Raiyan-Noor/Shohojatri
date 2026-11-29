@@ -141,6 +141,7 @@ def test_client_config_reports_the_public_web_url(
         "public_web_url": None,
         "otp_available": False,
         "sms_available": False,
+        "caas_available": False,
     }
     monkeypatch.setattr(get_settings(), "public_web_url", "https://shohojatri.example.app")
     assert client.get("/api/v1/client-config").json()["public_web_url"] == (

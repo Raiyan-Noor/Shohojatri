@@ -19,6 +19,8 @@ logger = logging.getLogger(__name__)
 LogLevel = Literal["info", "warning", "error"]
 
 SUCCESS = "S1000"
+# CaaS OTP generation's expected answer: the OTP is on its way and nothing is charged yet.
+PENDING = "P1003"
 
 
 @dataclass(frozen=True)

@@ -37,6 +37,9 @@ PUBLIC = {
     ("POST", "/api/v1/sms/inbound"),
     ("POST", "/api/v1/sms/subscription-notifications"),
     ("POST", "/api/v1/sms/delivery-reports"),
+    # The charging notification (COMPANION_SPEC §18.3): same secret, and it can only settle a
+    # charge the parent already entered a code for.
+    ("POST", "/api/v1/caas/charging-notification"),
     # The 64 district codes: static reference data the sign-up and Settings pickers need.
     ("GET", "/api/v1/districts"),
 }

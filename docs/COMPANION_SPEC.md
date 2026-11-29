@@ -334,6 +334,10 @@ sms_consent_events(id, user_id, channel[informative|promotional|both], action[op
 applink_events(id, kind[sms_inbound|subscription_notification|delivery_report], status_code?,
                subscriber_hash?, forwarded_ip_hash?, payload_json, received_at)
                -- every AppLink callback, with the number redacted (§17.7)
+caas_charges(id, external_trx_id unique, user_id, product, amount, currency, state, subscriber_hash,
+             request_correlator?, internal_trx_id?, otp_attempts, status_code?, paid_amount?,
+             balance_due?, consent_at, created_at, updated_at, settled_at?)
+             -- one row per mobile-balance charge, written before AppLink is called (§18)
 ```
 
 ## 16. API (companion)
@@ -465,4 +469,65 @@ PUT /me/sms-preferences {informative?, promotional?, district?}
 GET /districts                                    (codes by division; names in the catalogue)
 POST /sms/inbound · /sms/subscription-notifications · /sms/delivery-reports   (AppLink, ?k=secret)
 POST /auth/password-reset/request|verify|complete                             (§3.1)
+```
+
+## 18. Mobile-balance payments (AppLink CaaS)
+
+**Built so the AppLink app can be provisioned and approved; nothing is for sale yet.** The
+product list (`app/core/caas_products.py`) is empty, so every charge request answers
+`caas_product_unknown` until a product is added there. The screening fee is **not** taken this
+way: AppLink's published one-off range is ৳2-৳10 and the screening costs ৳250 (OPEN_QUESTIONS #30).
+
+### 18.1 What a charge is
+
+Three steps, and only the last is the truth:
+
+1. **Start** — the parent confirms a product and its amount on screen. We save a `caas_charges`
+   row with our own `external_trx_id` **before** calling `/caas/direct/debit`. Despite the name
+   that call charges nothing: AppLink reserves the amount and texts the parent an OTP (`P1003`).
+2. **Verify** — the parent types the code; `/caas/otp/verify` answering `S1000` means the charge
+   is *submitted*.
+3. **Settle** — AppLink's charging notification says what was actually taken. Only a
+   notification for the **full amount with nothing due** makes a row `charged`, and only
+   `charged` may unlock anything.
+
+States: `initiated → otp_sent → submitted → charged | partial | failed`, plus `unknown` (a call
+timed out after the row was saved) and `expired` (the code lapsed, or 5 wrong codes).
+
+### 18.2 Rules that protect the parent's money
+
+- **Consent with the amount.** The request must carry the amount the parent was shown; a price
+  that changed between screen and tap is refused (`caas_amount_changed`), never charged.
+  `consent_at` is stored on the row.
+- **No second debit, ever.** A wrong code is retried against the same charge. A timeout leaves the
+  row `unknown` for the notification to settle. Starting a new debit to "retry" can charge the
+  same person twice.
+- **Banglalink only.** Other numbers are refused locally (`caas_operator_unsupported`), with no
+  call and no cost.
+- **Capped.** `CAAS_STARTS_PER_USER` (5/hour) starts per user; each start sends an SMS.
+- **The number is not stored**, only its SHA-256. Verify must name the same number, so a phone
+  changed mid-charge is refused (`caas_phone_changed`).
+
+### 18.3 The charging notification
+
+`POST /caas/charging-notification?k=<secret>`, guarded exactly like the §17.7 callbacks and
+recorded in `applink_events` as `charging_notification`. It is further limited: it can settle
+only a row in `submitted` or `unknown` — one the parent has already entered a code for, or whose
+answer we lost. A forged call cannot mark a fresh charge paid, and a repeated notification for a
+settled row changes nothing.
+
+### 18.4 What is not built yet
+
+No refund call (AppLink publishes none; refunds go through their support). No admin view of
+charges: until one exists, reconcile `unknown` rows from the database and the notification log.
+No parent UI: it comes with the first product.
+
+### 18.5 API
+
+```
+GET  /payments/products                       (empty unless APPLINK_CAAS_ENABLED)
+POST /payments/mobile {product, amount}       → 201 {id, product, amount, currency, state, …}
+POST /payments/{id}/verify {otp}
+GET  /payments/{id}                           (poll after verify; own charges only, 404 otherwise)
+POST /caas/charging-notification              (AppLink, ?k=secret)
 ```

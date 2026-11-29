@@ -6,11 +6,11 @@ from pydantic import BaseModel
 class AppLinkAck(BaseModel):
     """What AppLink's callbacks expect back. Anything else and it retries.
 
-    The exact shape is confirmed against dev.applink.com.bd/docs/sms when the app is approved;
-    S1000 is their success code everywhere else in the API.
+    The shape every AppLink callback contract publishes (hSenid's Applink skill, 07-callbacks).
     """
 
     statusCode: Literal["S1000"] = "S1000"  # noqa: N815 - AppLink's own field name
+    statusDetail: Literal["Success"] = "Success"  # noqa: N815
 
 
 class ClientConfig(BaseModel):
@@ -20,3 +20,5 @@ class ClientConfig(BaseModel):
     # help text instead of offering a reset by SMS, and campaigns are delivered in-app only.
     otp_available: bool = False
     sms_available: bool = False
+    # Whether mobile-balance payments (CaaS) are switched on (COMPANION_SPEC §18).
+    caas_available: bool = False

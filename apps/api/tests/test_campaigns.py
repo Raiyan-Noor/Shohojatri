@@ -50,7 +50,7 @@ class FakeAppLink:
             raise applink.AppLinkStatusError("E1319", "Daily limit")
         if self.error is not None:
             raise self.error
-        return applink.SmsSend(reference_no=f"SMS{len(self.sent)}")
+        return applink.SmsSend(request_id=f"SMS{len(self.sent)}")
 
 
 @pytest.fixture

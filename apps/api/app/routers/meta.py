@@ -2,6 +2,7 @@
 
 from fastapi import APIRouter
 
+from app.applink.client import caas_configured
 from app.core import districts
 from app.core.config import get_settings
 from app.schemas.meta import ClientConfig
@@ -29,4 +30,5 @@ def client_config() -> ClientConfig:
         public_web_url=settings.public_web_url or None,
         otp_available=configured,
         sms_available=configured,
+        caas_available=caas_configured(),
     )
