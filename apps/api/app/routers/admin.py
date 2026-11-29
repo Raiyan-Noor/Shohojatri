@@ -7,6 +7,7 @@ from app.core.errors import ApiError
 from app.core.security import generate_temporary_password, hash_password
 from app.core.sessions import revoke_all_sessions
 from app.models import Role, User
+from app.models.base import utcnow
 from app.schemas.users import (
     CreatedSpecialist,
     CreateSpecialistRequest,
@@ -23,7 +24,7 @@ def list_specialists(_: AdminUser, db: DbSession) -> list[SpecialistOut]:
     specialists = db.scalars(
         select(User).where(User.role == Role.specialist).order_by(User.created_at.desc())
     )
-    return [SpecialistOut.model_validate(user) for user in specialists]
+    return [_specialist_out(db, user) for user in specialists]
 
 
 @router.post("/specialists", operation_id="createSpecialist", status_code=status.HTTP_201_CREATED)
@@ -48,7 +49,7 @@ def create_specialist(
     db.add(specialist)
     db.commit()
     return CreatedSpecialist(
-        specialist=SpecialistOut.model_validate(specialist),
+        specialist=_specialist_out(db, specialist),
         temporary_password=temporary_password,
     )
 
@@ -57,12 +58,26 @@ def create_specialist(
 def update_specialist(
     user_id: int, body: UpdateSpecialistRequest, _: AdminUser, db: DbSession
 ) -> SpecialistOut:
+    """Both fields are optional, so deactivating an account cannot silently de-panel it.
+
+    A reviewer needs a registration number before they can join the panel: it is printed on
+    every report they sign.
+    """
     specialist = _get_specialist(db, user_id)
-    specialist.is_active = body.is_active
+    if body.is_active is not None:
+        specialist.is_active = body.is_active
+    if body.is_panel_reviewer is not None:
+        if body.is_panel_reviewer:
+            if not specialist.registration_no:
+                raise ApiError(422, "registration_no_required", detail={"field": "registration_no"})
+            if specialist.panel_reviewer_since is None:
+                specialist.panel_reviewer_since = utcnow()
+        else:
+            specialist.panel_reviewer_since = None
     db.commit()
-    if not body.is_active:
+    if body.is_active is False:
         revoke_all_sessions(db, specialist.id)
-    return SpecialistOut.model_validate(specialist)
+    return _specialist_out(db, specialist)
 
 
 @router.post("/users/{user_id}/temporary-password", operation_id="issueTemporaryPassword")
@@ -77,6 +92,10 @@ def issue_temporary_password(user_id: int, _: AdminUser, db: DbSession) -> Tempo
     db.commit()
     revoke_all_sessions(db, user.id)
     return TemporaryPassword(temporary_password=temporary_password)
+
+
+def _specialist_out(db: DbSession, user: User) -> SpecialistOut:
+    return SpecialistOut.model_validate(user)
 
 
 def _get_specialist(db: DbSession, user_id: int) -> User:

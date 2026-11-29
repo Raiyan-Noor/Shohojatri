@@ -1,6 +1,6 @@
 """Scores a screening from what is stored (SCREENING_SPEC §5-§6).
 
-Uploads keep the extracted features, so finalize scores every task again here, with the latest
+Uploads keep the extracted features, so submit scores every task again here, with the latest
 calibration and the current config: one code path for the result, whatever order the parent
 did the activities in.
 """

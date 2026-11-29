@@ -4,8 +4,11 @@ Kept in the database rather than in memory so limits hold across the API's worke
 """
 
 from datetime import date, datetime
+from enum import StrEnum
+from typing import Any
 
-from sqlalchemy import Date, ForeignKey, Index, String, UniqueConstraint
+from sqlalchemy import JSON, Date, ForeignKey, Index, String, UniqueConstraint
+from sqlalchemy import Enum as SAEnum
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.models.base import Base, UtcDateTime, utcnow
@@ -34,3 +37,71 @@ class LlmUsage(Base):
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
     day: Mapped[date] = mapped_column(Date)
     calls: Mapped[int] = mapped_column(default=0)
+
+
+class OtpPurpose(StrEnum):
+    password_reset = "password_reset"
+
+
+class OtpChallenge(Base):
+    """One password-reset attempt by SMS code (COMPANION_SPEC §3.1).
+
+    The phone number is never stored. AppLink's `/otp/verify` needs only the referenceNo and
+    the code, so a SHA-256 is enough for the per-number limit and for finding the user, and
+    this table keeps the same "no personal data" property as `rate_limit_hits`.
+
+    `user_id` is NULL for a **decoy**: a request for a number with no account still gets a row
+    and a token, and the response is identical, so the endpoint never reveals who is
+    registered. A decoy has no referenceNo and no AppLink call was made for it.
+    """
+
+    __tablename__ = "otp_challenges"
+    __table_args__ = (Index("ix_otp_challenges_phone_hash_created_at", "phone_hash", "created_at"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    # What the client is given, instead of the row id: `verify` takes (token, code), and a short
+    # numeric code must not be guessable against an enumerable handle.
+    token: Mapped[str] = mapped_column(String(32), unique=True)
+    purpose: Mapped[OtpPurpose] = mapped_column(SAEnum(OtpPurpose, native_enum=False, length=20))
+    user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    phone_hash: Mapped[str] = mapped_column(String(64))
+    reference_no: Mapped[str | None] = mapped_column(String(64))
+    attempts: Mapped[int] = mapped_column(default=0)
+    # AppLink's codes live 5 minutes.
+    expires_at: Mapped[datetime] = mapped_column(UtcDateTime)
+    verified_at: Mapped[datetime | None] = mapped_column(UtcDateTime)
+    # The one-time secret handed out after a correct code, so a failed password rule can't burn
+    # the code (and a second charged SMS) just to try again.
+    reset_token_hash: Mapped[str | None] = mapped_column(String(64))
+    reset_expires_at: Mapped[datetime | None] = mapped_column(UtcDateTime)
+    consumed_at: Mapped[datetime | None] = mapped_column(UtcDateTime)
+    created_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utcnow)
+
+
+class AppLinkEventKind(StrEnum):
+    sms_inbound = "sms_inbound"
+    subscription_notification = "subscription_notification"
+    delivery_report = "delivery_report"
+
+
+class AppLinkEvent(Base):
+    """A callback AppLink made to us (app/routers/sms.py).
+
+    Recorded rather than trusted: these endpoints are unauthenticated and AppLink signs
+    nothing, so a payload may only ever add a row here, update a delivery state, or withdraw
+    SMS consent. The stored payload has the subscriber's number redacted (CLAUDE.md §11).
+    """
+
+    __tablename__ = "applink_events"
+    __table_args__ = (Index("ix_applink_events_kind_received_at", "kind", "received_at"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    kind: Mapped[AppLinkEventKind] = mapped_column(
+        SAEnum(AppLinkEventKind, native_enum=False, length=30)
+    )
+    status_code: Mapped[str | None] = mapped_column(String(16))
+    subscriber_hash: Mapped[str | None] = mapped_column(String(64))
+    # So AppLink's real egress addresses can be learned and allowlisted later; they publish none.
+    forwarded_ip_hash: Mapped[str | None] = mapped_column(String(64))
+    payload_json: Mapped[dict[str, Any]] = mapped_column(JSON)
+    received_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utcnow)

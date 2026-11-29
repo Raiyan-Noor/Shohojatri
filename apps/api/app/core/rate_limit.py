@@ -22,11 +22,14 @@ class Limit:
     bucket: str
     max_hits: int  # 0 = no limit
     window: timedelta
+    # The error code when the limit is hit. Overridden where the cause is worth naming, e.g.
+    # the OTP per-number cap, which the user can act on ("try again tomorrow").
+    code: str = "rate_limited"
 
 
 def client_ip(request: Request) -> str:
-    # uvicorn runs with --proxy-headers, so behind Render's proxy (and Vercel's rewrite) this
-    # is the browser's address from X-Forwarded-For, not the proxy's.
+    # uvicorn runs with --proxy-headers, so behind Caddy (and Vercel's rewrite) this is the
+    # browser's address from X-Forwarded-For, not a proxy's (deploy/droplet/Caddyfile).
     return request.client.host if request.client else "unknown"
 
 
@@ -35,7 +38,7 @@ def _hashed(value: str) -> str:
 
 
 def check(db: Session, limit: Limit, value: str) -> None:
-    """Raises 429 `rate_limited` when `value` already used up `limit` in the window."""
+    """Raises 429 `limit.code` when `value` already used up `limit` in the window."""
     if limit.max_hits <= 0:
         return
     since = utcnow() - limit.window
@@ -50,7 +53,7 @@ def check(db: Session, limit: Limit, value: str) -> None:
     count, oldest = oldest_in_window
     if count >= limit.max_hits:
         retry_after = max(1, int((oldest + limit.window - utcnow()).total_seconds()) + 1)
-        raise ApiError(429, "rate_limited", detail={"retry_after": retry_after})
+        raise ApiError(429, limit.code, detail={"retry_after": retry_after})
 
 
 def record(db: Session, limit: Limit, value: str) -> None:

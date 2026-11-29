@@ -17,8 +17,17 @@ from app.scoring.items import OTHER, Item
 
 # Consent texts the web app may show. The text lives in apps/web/messages (screening.consent);
 # when it changes, the web bumps its version and the new version is added here. Older versions
-# stay accepted only while a deployed web build can still show them.
-CONSENT_VERSIONS = frozenset({"screening-consent-1"})
+# stay accepted only while a deployed web build can still show them — so a screening already in
+# flight on an old build doesn't 409 mid-questionnaire.
+CONSENT_VERSIONS = frozenset({"screening-consent-1", "screening-consent-3"})
+# Version 3 is the first to say a doctor on the Shohojatri panel reviews the measurements and
+# writes the result. Version 1 stays accepted so a screening already in flight on an older web
+# build doesn't 409 mid-questionnaire, but `submit` requires the current text: a parent must not
+# be sent to a doctor under a consent that never mentioned one.
+#
+# (Version 2 was briefly the recording consent. Recording was cut before any real use — see
+# OPEN_QUESTIONS #30 — so the number is retired rather than reused, and nothing accepts it.)
+CURRENT_CONSENT_VERSION = "screening-consent-3"
 
 
 def age_notice(age_months: int, eligibility: Eligibility) -> Literal["younger", "older"] | None:
@@ -81,16 +90,23 @@ ScreeningWriter = Annotated[ScreeningAccess, Depends(_screening_access(Need.writ
 
 def require_in_progress(screening: Screening) -> None:
     if screening.status is not ScreeningStatus.in_progress:
-        raise ApiError(409, "screening_finalized")
+        raise ApiError(409, "screening_already_submitted")
 
 
 def require_editable(screening: Screening) -> None:
+    """The parent may still change this screening: answers and tasks."""
     require_in_progress(screening)
     if screening.consent_at is None:
         raise ApiError(409, "consent_required")
 
 
-def require_finalized(screening: Screening) -> None:
-    """Results, reports and share links exist only once the screening is finalized."""
-    if screening.status is not ScreeningStatus.finalized:
-        raise ApiError(409, "screening_not_finalized")
+def require_submitted(screening: Screening) -> None:
+    """The AI draft exists: the screening is in the queue, under review or already approved."""
+    if screening.status is ScreeningStatus.in_progress:
+        raise ApiError(409, "screening_not_submitted")
+
+
+def require_approved(screening: Screening) -> None:
+    """The parent's result, report and share links exist only once a doctor has signed (§8)."""
+    if screening.status is not ScreeningStatus.approved:
+        raise ApiError(409, "screening_not_approved", detail={"status": screening.status.value})

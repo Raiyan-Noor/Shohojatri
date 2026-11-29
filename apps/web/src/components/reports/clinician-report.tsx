@@ -5,17 +5,18 @@ import { type Locale, type Messages, useFormatter, useLocale, useTranslations } 
 import type { ReactNode } from "react";
 
 import { QueryView } from "@/components/app/query-view";
+import { DoctorSignature } from "@/components/results/doctor-signature";
 import { useResultText } from "@/components/results/use-result-text";
+import { DoctorStrengths, NextSteps } from "@/components/results/verdict-parts";
 import { RiskBadge } from "@/components/ui/risk-badge";
 import { homePathFor, useMe } from "@/lib/auth/session";
 import { cx } from "@/lib/cx";
-import { useScreeningReport } from "@/lib/screening/queries";
+import { useClinicalReport } from "@/lib/screening/queries";
 import {
+  type ClinicalReport,
   excludedReason,
   type Finding,
-  type Report,
-  type ReportItem,
-  resultPath,
+  type ReferralItem,
   RISK_ORDER,
   type TaskResult,
 } from "@/lib/screening/results";
@@ -27,8 +28,16 @@ import { ParentReportQr, ReportQr } from "./report-qr";
 type Loose = (key: string, values?: Record<string, string | number>) => string;
 type OnlineLink = { url: string; expiresAt: string };
 
-/** `/screenings/[id]/clinician`: the doctor report for the parent and approved specialists.
- *  English by default with a বাংলা toggle (SCREENING_SPEC §7, design Doctor Report). */
+/**
+ * `/screenings/[id]/clinician`: the full clinical report.
+ *
+ * **Clinicians only.** This is the one rendering that carries the 0-100 draft score, so it is
+ * restricted to the child's approved care-team specialists and to the doctor who reviewed the
+ * screening; the API returns 403 `clinician_report_restricted` to anyone else. A parent gets
+ * the referral sheet instead, which has the same tables without the AI's numbers.
+ *
+ * English by default with a বাংলা toggle (SCREENING_SPEC §7, design Doctor Report).
+ */
 export function ClinicianReportPage({
   screeningId,
   lang,
@@ -39,19 +48,16 @@ export function ClinicianReportPage({
   messages: Partial<Messages>;
 }) {
   const t = useTranslations();
-  const query = useScreeningReport(screeningId, "clinician");
+  const query = useClinicalReport(screeningId);
   const me = useMe().data;
-  const isParent = me?.role === "parent";
-  const back = isParent
-    ? { href: resultPath(screeningId), label: t("report.back") }
-    : me && { href: homePathFor(me), label: t("common.back") };
+  const back = me ? { href: homePathFor(me), label: t("common.back") } : undefined;
   return (
     <QueryView query={query}>
       {(report) => (
         <>
-          <ReportToolbar back={back ?? undefined} lang={lang} />
+          <ReportToolbar back={back} lang={lang} />
           <ReportLanguage lang={lang} messages={messages}>
-            <ClinicianReport report={report} canCreateLink={isParent} />
+            <ClinicianReport report={report} />
           </ReportLanguage>
         </>
       )}
@@ -59,13 +65,14 @@ export function ClinicianReportPage({
   );
 }
 
-/** The doctor report body, also shown on a public share link (`link` = that link). */
+/** The doctor report body. Also rendered inside the reviewer's workspace as the AI-draft
+ *  panel, which is why the doctor's own fields are optional here. */
 export function ClinicianReport({
   report,
   link,
   canCreateLink = false,
 }: {
-  report: Report;
+  report: ClinicalReport;
   link?: OnlineLink;
   canCreateLink?: boolean;
 }) {
@@ -146,6 +153,48 @@ export function ClinicianReport({
           <ScoreBandBar report={report} label={className} format={number} />
         )}
       </section>
+
+      {report.verdict && (
+        <section className="flex flex-col gap-3 rounded-lg border-2 border-navy-100 bg-n-50 p-4 print:break-inside-avoid print:[print-color-adjust:exact]">
+          <div className="flex flex-wrap items-center gap-3">
+            <b className="font-display text-[18px] text-navy">{t("verdictTitle")}</b>
+            <RiskBadge
+              level={report.verdict.confirmed_class}
+              label={className(report.verdict.confirmed_class)}
+            />
+            {/* Agreement or disagreement with the draft is the point of showing both. */}
+            <span className="text-small text-text-2">
+              {report.ai_class === report.verdict.confirmed_class
+                ? t("agrees")
+                : t("overrides", {
+                    from: report.ai_class ? className(report.ai_class) : t("noScore"),
+                    to: className(report.verdict.confirmed_class),
+                  })}
+            </span>
+          </div>
+          <blockquote
+            lang={report.verdict.narrative_locale}
+            className="m-0 border-s-[3px] border-navy-100 ps-4 leading-[1.7] whitespace-pre-line text-pretty"
+          >
+            {report.verdict.narrative}
+          </blockquote>
+          <div className="grid gap-4 sm:grid-cols-2 print:grid-cols-2">
+            <DoctorStrengths verdict={report.verdict} />
+            <NextSteps verdict={report.verdict} name={text.name} />
+          </div>
+          {report.clinical_note && (
+            <div className="flex flex-col gap-1 rounded-md border border-dashed border-border-2 px-3.5 py-2.5">
+              <b className="text-small text-text-2">{t("clinicalNote")}</b>
+              <p className="m-0 leading-[1.6] whitespace-pre-line">{report.clinical_note}</p>
+            </div>
+          )}
+          {report.signed_by && <DoctorSignature signedBy={report.signed_by} />}
+        </section>
+      )}
+
+      <Block title={t("draftTitle")} aside={t("draftNote")}>
+        <span className="sr-only">{t("scoreNote")}</span>
+      </Block>
 
       <Block title={t("summary")}>
         <ul className="m-0 flex list-disc flex-col gap-1 pl-5">
@@ -365,7 +414,7 @@ function ScoreBandBar({
   label,
   format,
 }: {
-  report: Report;
+  report: ClinicalReport;
   label: (name: string) => string;
   format: (value: number) => string;
 }) {
@@ -413,13 +462,13 @@ function ScoreBandBar({
   );
 }
 
-function QuestionnaireTable({ report }: { report: Report }) {
+function QuestionnaireTable({ report }: { report: ClinicalReport }) {
   const t = useTranslations("report.clinician");
   const tScreening = useTranslations("screening") as unknown as Loose;
   const format = useFormatter();
   const lang = useLocale();
 
-  function response(item: ReportItem): string {
+  function response(item: ReferralItem): string {
     if (item.option == null) return t("unanswered");
     if (item.option === "not_sure") return tScreening("options.notSure");
     if (item.option === "other") return tScreening("options.other");
@@ -493,7 +542,7 @@ function QuestionnaireTable({ report }: { report: Report }) {
   );
 }
 
-function TaskCard({ report, task }: { report: Report; task: TaskResult }) {
+function TaskCard({ report, task }: { report: ClinicalReport; task: TaskResult }) {
   const t = useTranslations("report.clinician");
   const tResults = useTranslations("results") as unknown as Loose;
   const tLoose = t as unknown as Loose;
@@ -587,7 +636,7 @@ function TaskCard({ report, task }: { report: Report; task: TaskResult }) {
   );
 }
 
-function TrialTable({ report }: { report: Report }) {
+function TrialTable({ report }: { report: ClinicalReport }) {
   const t = useTranslations("report.clinician");
   const tLoose = t as unknown as Loose;
   const format = useFormatter();

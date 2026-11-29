@@ -4,16 +4,13 @@ import { useTranslations } from "next-intl";
 import { useEffect, useRef } from "react";
 
 import { QueryView } from "@/components/app/query-view";
-import { FormAlert } from "@/components/auth/auth-screen";
 import { FlowPage } from "@/components/screening/flow-page";
-import { Button } from "@/components/ui/button";
 import { StateView } from "@/components/ui/state-view";
 import type { ActivitySlug } from "@/lib/activities/tasks";
-import { useErrorMessage } from "@/lib/api/error-message";
 import { useRouter } from "@/lib/i18n/navigation";
-import { useFinalizeScreening, useScreening } from "@/lib/screening/queries";
-import { resultPath } from "@/lib/screening/results";
-import { resumePath, type Screening } from "@/lib/screening/rules";
+import { useScreening } from "@/lib/screening/queries";
+import { submitPath } from "@/lib/screening/results";
+import { isEditable, resumePath, type Screening } from "@/lib/screening/rules";
 
 import { CalibrationTask } from "./calibration-task";
 import { CameraProblem } from "./camera-states";
@@ -33,7 +30,7 @@ export function ActivityPage({ screeningId, slug }: { screeningId: number; slug:
   const router = useRouter();
   const screening = query.data;
   const misplaced =
-    screening && (!screening.questionnaire_completed_at || screening.status === "finalized");
+    screening && (!screening.questionnaire_completed_at || !isEditable(screening.status));
 
   useEffect(() => {
     if (screening && misplaced) router.replace(resumePath(screening));
@@ -82,47 +79,30 @@ function WithCamera({
   }
 }
 
-/** Camera off, then everything is scored together (design Screening Flow 13). */
+/**
+ * The games are over: camera off, then on to the submit step (design Screening Flow 13).
+ *
+ * Nothing is scored here any more. The draft is computed at submit, because submitting is what
+ * sends the screening to a doctor — and the parent has to agree to that first, which is a
+ * decision and not something to slip past them on a loading screen.
+ */
 function Analysing({ screening }: { screening: Screening }) {
   const t = useTranslations("activities.analysing");
-  const errorMessage = useErrorMessage();
   const router = useRouter();
   const { stop } = useCapture();
-  const finalize = useFinalizeScreening(screening.id);
   const started = useRef(false);
-  const run = finalize.mutate;
 
   useEffect(() => {
     stop();
     // Once, also under React's development double effects.
     if (started.current) return;
     started.current = true;
-    run(undefined, { onSuccess: () => router.replace(resultPath(screening.id)) });
-  }, [stop, run, router, screening.id]);
+    router.replace(submitPath(screening.id));
+  }, [stop, router, screening.id]);
 
   return (
-    <FlowPage
-      title={t("title", { name: screening.child_name })}
-      subtitle={t("subtitle")}
-      footer={
-        finalize.isError && (
-          <Button
-            size="lg"
-            block
-            onClick={() =>
-              run(undefined, { onSuccess: () => router.replace(resultPath(screening.id)) })
-            }
-          >
-            {t("retry")}
-          </Button>
-        )
-      }
-    >
-      {finalize.isError ? (
-        <FormAlert message={errorMessage(finalize.error)} />
-      ) : (
-        <StateView kind="loading" title={t("working")} />
-      )}
+    <FlowPage title={t("title", { name: screening.child_name })} subtitle={t("subtitle")}>
+      <StateView kind="loading" title={t("working")} />
       <GameList screening={screening} />
     </FlowPage>
   );

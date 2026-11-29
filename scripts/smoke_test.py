@@ -1,14 +1,20 @@
 """End-to-end smoke test of a deployment (docs/DEPLOY.md).
 
     python scripts/smoke_test.py https://shohojatri.vercel.app
-    python scripts/smoke_test.py https://shohojatri-api.onrender.com
+    python scripts/smoke_test.py https://api.example.org
     python scripts/smoke_test.py http://localhost:8011 --keep
 
 Works against the web app (through its /api/v1 rewrite) or the API directly. Standard library
-only. Needs the demo data (SEED_DEMO=true): it logs in as parent@demo.bd, runs a demo screening
-for a seeded child (questionnaire + replayed camera tasks), finalizes it, fetches the parent and
-doctor reports, creates a share link and opens it without logging in. Unless --keep is given,
-it then revokes the link and deletes the screening, so the demo account looks as before.
+only. Needs the demo data (SEED_DEMO=true).
+
+It walks the whole AI-assisted narrative, including the crypto:
+
+    health → log in as the parent → run a demo screening → submit it for review
+      → log in as the panel doctor → claim it → approve and sign
+      → back as the parent: the signed report, the referral sheet, a share link
+
+Unless --keep is given, it then revokes the link and deletes the screening, so the demo account
+looks as before.
 
 Exit code 0 when every step passed.
 """
@@ -23,8 +29,14 @@ from http.cookiejar import CookieJar
 from typing import Any
 
 PARENT = "parent@demo.bd"
-PASSWORD = "demo1234"  # Seeded demo account (CLAUDE.md §10), not a secret.
-CONSENT_VERSION = "screening-consent-1"  # apps/web/src/lib/screening/rules.ts
+DOCTOR = "doctor@demo.bd"  # Seeded on the review panel, with a real signing key.
+PASSWORD = "demo1234"  # Seeded demo accounts (CLAUDE.md §10), not a secret.
+CONSENT_VERSION = "screening-consent-3"  # apps/web/src/lib/screening/rules.ts
+# Long enough for the API's 50-character floor, and worded as a real reviewer would.
+NARRATIVE = (
+    "Reviewed the recorded activities for this demo screening. Responses to name and to a "
+    "pointing hand were delayed, and imitation was absent."
+)
 DEMO_TASKS = ("calibration", "rtn", "joint_attention", "imitation", "gaze_preference", "free_play")
 
 
@@ -112,19 +124,76 @@ def run(base_url: str, keep: bool) -> None:
             api.call("POST", f"/screenings/{sid}/tasks/{demo['task']}", demo["upload"])
         ok(f"screening {sid} for child {child['id']}, {len(DEMO_TASKS)} tasks")
 
-        step("finalize")
-        final = api.call("POST", f"/screenings/{sid}/finalize")
-        result = final["result"]
-        if final["status"] != "finalized" or result is None:
-            raise StepFailed(f"screening {sid} not finalized: {final['status']}")
-        ok(f"developmental concern score {result['score']}%, class {result['risk_class']}")
+        step("submit for review")
+        submitted = api.call("POST", f"/screenings/{sid}/submit", {"review_consent": True})
+        if submitted["status"] != "submitted":
+            raise StepFailed(f"screening {sid} not submitted: {submitted['status']}")
+        # The parent is told nothing about the draft, not even its class.
+        for leaked in ("result", "score", "risk_class"):
+            if leaked in submitted:
+                raise StepFailed(f"GET /screenings/{sid} leaks {leaked!r} to the parent")
+        pending = api.call("GET", f"/screenings/{sid}/pending")
+        ok(f"queued, position {pending['queue_position']}")
 
-        step("parent and doctor reports")
-        for audience in ("parent", "clinician"):
-            report = api.call("GET", f"/screenings/{sid}/report?audience={audience}")
-            if not report:
-                raise StepFailed(f"empty {audience} report")
+        step("no report until a doctor signs")
+        for path in ("report", "referral"):
+            refused = api.call("GET", f"/screenings/{sid}/{path}", expect=409)
+            if refused["error"]["code"] != "screening_not_approved":
+                raise StepFailed(f"{path}: expected screening_not_approved")
         ok()
+
+        step(f"log in as {DOCTOR} and claim it")
+        doctor = Client(base_url)
+        doctor.call("POST", "/auth/login", {"identifier": DOCTOR, "password": PASSWORD})
+        queue = doctor.call("GET", "/reviews/queue")
+        # An unclaimed row is queue metadata only: no child name, no AI class.
+        for row in queue:
+            for leaked in ("child", "child_name", "ai_class", "ai_score"):
+                if leaked in row:
+                    raise StepFailed(f"the review queue leaks {leaked!r} before a claim")
+        # The queue is shared and the seed leaves a row in it, so claim *our* screening rather
+        # than whatever is oldest.
+        review_id = next(
+            (row["id"] for row in queue if row["screening_id"] == sid and not row["claimed"]),
+            None,
+        )
+        if review_id is None:
+            raise StepFailed(f"screening {sid} is not claimable in the review queue")
+        draft = doctor.call("POST", f"/reviews/{review_id}/claim")
+        if draft["report"]["result"]["score"] is None:
+            raise StepFailed("the reviewer cannot see the AI draft's score")
+        ok(f"review {review_id}, draft class {draft['ai_class']}")
+
+        step("approve and sign")
+        signed = doctor.call(
+            "POST",
+            f"/reviews/{review_id}/approve",
+            {
+                "confirmed_class": "moderate",
+                "narrative": NARRATIVE,
+                "narrative_locale": "en",
+                "next_steps": [{"key": "recommendations.class.moderate"}],
+                "strengths_text": "Engaged with the toy throughout.",
+                "confirm": True,
+            },
+        )
+        signed_by = signed["signed_by"]
+        if not signed_by:
+            raise StepFailed("approve did not record who signed it")
+        ok(f"signed by {signed_by['signer_name']} ({signed_by['signer_registration_no']})")
+
+        step("parent report and referral sheet")
+        report = api.call("GET", f"/screenings/{sid}/report")
+        if report["verdict"]["confirmed_class"] != "moderate":
+            raise StepFailed("the parent report does not carry the doctor's class")
+        if "result" in report or "items" in report:
+            raise StepFailed("the parent report carries clinician-only fields")
+        referral = api.call("GET", f"/screenings/{sid}/referral")
+        if "result" in referral or not referral["items"]:
+            raise StepFailed("the referral sheet is wrong: it needs the answers, not the score")
+        # The score is clinician-only: a parent asking for it gets 403, not a number.
+        api.call("GET", f"/screenings/{sid}/clinical-report", expect=403)
+        ok(f"signed by {report['signed_by']['signer_name']}, no score on either")
 
         step("share link")
         share = api.call("POST", f"/screenings/{sid}/shares", {"expires_in_days": 1}, expect=201)
@@ -133,8 +202,10 @@ def run(base_url: str, keep: bool) -> None:
         shared = anonymous.call("GET", f"/share/{share['token']}")
         if not shared.get("report"):
             raise StepFailed("shared report has no content")
+        if "result" in shared["report"]:
+            raise StepFailed("the public share link carries the draft score")
         web = config["public_web_url"] or base_url.rstrip("/")
-        ok(f"{web}/en/share/<token> opens without login")
+        ok(f"{web}/en/share/<token> opens without login, no score")
     finally:
         if not keep:
             step("clean up")
@@ -143,6 +214,28 @@ def run(base_url: str, keep: bool) -> None:
                     api.call("DELETE", f"/shares/{existing['id']}")
             api.call("DELETE", f"/screenings/{sid}")
             ok(f"screening {sid} deleted")
+
+    step("SMS and OTP configuration")
+    settings = api.call("GET", "/client-config")
+    guest = Client(base_url, with_cookies=False)
+    if settings.get("otp_available"):
+        # Deliberately not exercised: a real code would charge whoever owns the number, on
+        # every deploy check. Only the configuration is asserted (docs/DEPLOY.md).
+        ok("AppLink configured; no code sent on purpose")
+    else:
+        refused = guest.call(
+            "POST", "/auth/password-reset/request", {"phone": "01912345678"}, expect=503
+        )
+        if refused["error"]["code"] != "sms_unavailable":
+            raise StepFailed(f"expected sms_unavailable, got {refused['error']['code']}")
+        ok("AppLink not configured; reset by SMS correctly unavailable")
+
+    step("district list")
+    districts = guest.call("GET", "/districts")
+    total = sum(len(codes) for codes in districts.values())
+    if total != 64:
+        raise StepFailed(f"expected 64 districts, got {total}")
+    ok(f"{len(districts)} divisions, {total} districts")
 
     print(f"\nAll steps passed in {time.monotonic() - started:.1f} s.")
 

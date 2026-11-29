@@ -1,8 +1,13 @@
-""" "Ask about my results" (SCREENING_SPEC §8): the prompt for one finalized screening.
+""" "Ask about my results" (SCREENING_SPEC §8): the prompt for one approved screening.
 
-The model sees this screening and nothing else: its result, its answers and the class
-definitions. Not the child's name, not other screenings, not the companion record. That is
-what keeps the reply about this report, and it keeps what we send to OpenAI small.
+The model sees this screening and nothing else: the **doctor's verdict**, the answers and the
+class definitions. Not the child's name, not other screenings, not the companion record.
+
+What it also does not see is the AI draft. The 0-100 score, `score_class`, the floors, the
+confidence and the per-component points were all in this block before panel review existed, and
+the parent is one question away from the model repeating any of them. They are gone, and
+`tests/test_no_score_leaks.py` walks the dict this module builds to keep them gone — the LLM
+prompt is the ninth and least obvious of the parent-reachable surfaces.
 """
 
 import json
@@ -11,9 +16,9 @@ from typing import Any
 
 from app.ai import llm
 from app.ai.answer_mapper import LANGUAGES, OPTION_MEANINGS
+from app.core.reviews import approved_review
 from app.core.screenings import shown_items
-from app.models import ChatMessage, Locale, Screening
-from app.scoring.config import load_config
+from app.models import ChatMessage, Locale, Screening, ScreeningReview
 from app.scoring.items import NOT_SURE, OTHER
 from app.scoring.results import RiskResult, TaskResult
 
@@ -51,33 +56,37 @@ def history(messages: Sequence[ChatMessage], question: str) -> list[llm.Turn]:
 
 
 def _screening_data(screening: Screening) -> dict[str, Any]:
+    """The data block. Deliberately built from the doctor's review plus the questionnaire — the
+    AI draft in `screening.result_json` is read only for *which* items were scored, never for
+    its score, class, floors, confidence or component points."""
     result = RiskResult.model_validate(screening.result_json)
-    cfg = load_config()
-    lower = 0
-    classes = []
-    for band in cfg.classes:
-        classes.append({"class": band.name, "score_from": lower, "score_to": band.max_score})
-        lower = band.max_score + 1
+    review = approved_review(screening)
     return {
         "child_age_months": screening.age_months,
         "answered_by": screening.informant.value,
         "date": screening.finalized_at.date().isoformat() if screening.finalized_at else None,
         "demo_run": screening.is_demo,
-        "result": {
-            "early_signs_score": result.score,
-            "class": result.risk_class,
-            "class_from_score_alone": result.score_class,
-            "floors": [floor.model_dump(mode="json") for floor in result.floors],
-            "confidence": result.confidence,
-            "recommendations": list(result.recommendations),
-            "score_parts": [c.model_dump(mode="json") for c in result.components],
-            "top_concerns": [f.model_dump(mode="json") for f in result.top_concerns],
-            "strengths": [f.model_dump(mode="json") for f in result.strengths],
-        },
-        "class_bands": classes,
+        "doctors_conclusion": _verdict(review),
         "questionnaire": _answers(screening, result),
         "parent_note": screening.parent_note,
         "games": [_task(task) for task in result.tasks],
+    }
+
+
+def _verdict(review: ScreeningReview | None) -> dict[str, Any] | None:
+    """What the doctor decided, and who they are by role only — the signature block on the
+    report carries their name; the model has no reason to and might misattribute it."""
+    if review is None or review.confirmed_class is None:
+        return None
+    return {
+        "level": review.confirmed_class.value,
+        "doctors_findings": review.narrative,
+        "findings_language": review.narrative_locale.value if review.narrative_locale else None,
+        "strengths_the_doctor_noted": review.strengths_text,
+        "next_steps": [
+            step.get("key") or step.get("text") for step in (review.next_steps_json or [])
+        ],
+        "reviewed_on": review.decided_at.date().isoformat() if review.decided_at else None,
     }
 
 
@@ -95,19 +104,17 @@ def _answers(screening: Screening, result: RiskResult) -> list[dict[str, Any]]:
                 "key_question": item.critical,
                 "answer": OPTION_TEXT.get(answer.option, answer.option) if answer else None,
                 "parent_words": answer.other_text if answer else None,
-                "concern": score.concern if score else None,
-                "failed": score.failed if score else False,
+                "key_question_not_met": bool(score and score.failed),
             }
         )
     return rows
 
 
 def _task(task: TaskResult) -> dict[str, Any]:
+    """Which games ran and whether they could be measured. No `concern` score and no per-trial
+    detail: those are the AI's working, and the doctor has already weighed them."""
     return {
         "game": task.task,
-        "status": task.status,
+        "was_measured": task.valid,
         "not_measured_because": task.quality.reason,
-        "concern": task.concern,
-        "measurements": task.metrics,
-        "findings": [f.model_dump(mode="json") for f in task.findings],
     }

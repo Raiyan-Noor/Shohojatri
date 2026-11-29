@@ -3,11 +3,12 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.core.config import get_settings
 from app.core.errors import register_error_handlers
-from app.core.limits import TaskUploadLimit
+from app.core.limits import UploadLimit
 from app.routers import (
     access,
     admin,
     auth,
+    campaigns,
     children,
     companion,
     companion_chat,
@@ -19,7 +20,9 @@ from app.routers import (
     notifications,
     reports,
     results_chat,
+    reviews,
     screenings,
+    sms,
 )
 from app.schemas.errors import ErrorResponse
 
@@ -31,7 +34,7 @@ def create_app() -> FastAPI:
     app = FastAPI(title="Shohojatri API", version="0.1.0")
 
     # Added first, so it runs inside CORS and its 411/413 responses still carry CORS headers.
-    app.add_middleware(TaskUploadLimit)
+    app.add_middleware(UploadLimit)
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.cors_origins,
@@ -53,13 +56,16 @@ def create_app() -> FastAPI:
         auth.router,
         me.router,
         admin.router,
+        campaigns.router,
         children.router,
         access.router,
         companion.router,
         logs.router,
         notifications.router,
         screenings.router,
+        sms.router,
         reports.router,
+        reviews.router,
         results_chat.router,
         companion_chat.router,
         demo.router,

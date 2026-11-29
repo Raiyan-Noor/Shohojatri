@@ -1,6 +1,14 @@
 "use client";
 
-import { ArrowRight, ClipboardList, FlaskConical, Hourglass, Play } from "lucide-react";
+import {
+  ArrowRight,
+  ClipboardList,
+  Clock,
+  FlaskConical,
+  Hourglass,
+  Play,
+  RotateCcw,
+} from "lucide-react";
 import Image from "next/image";
 import { useFormatter, useTranslations } from "next-intl";
 
@@ -9,7 +17,7 @@ import { RiskBadge } from "@/components/ui/risk-badge";
 import { Link } from "@/lib/i18n/navigation";
 import { useChildScreenings } from "@/lib/screening/queries";
 import { resultPath } from "@/lib/screening/results";
-import type { ScreeningSummary } from "@/lib/screening/rules";
+import { isWaiting, type ScreeningSummary, summaryPath } from "@/lib/screening/rules";
 
 /** "Start a screening" hero on the parent home (design Screening Flow 01a). */
 export function ScreenHero() {
@@ -38,16 +46,46 @@ export function ScreenHero() {
   );
 }
 
-/** On a child card: continue the unfinished screening, or the last result and a new one. */
+/** On a child card: continue the unfinished screening, the one waiting for a doctor, a retake
+ *  the doctor asked for, or the last signed result and a new one. */
 export function ChildScreeningLink({ childId }: { childId: number }) {
   const t = useTranslations("screening.home");
   const screenings = useChildScreenings(childId);
   const open = screenings.data?.find((s) => s.status === "in_progress");
-  // Newest first, so this is the latest result.
-  const last = screenings.data?.find((s) => s.status === "finalized");
+  // Newest first in every case.
+  const waiting = screenings.data?.find((s) => isWaiting(s.status));
+  const retake = screenings.data?.find((s) => s.status === "retake_requested");
+  const last = screenings.data?.find((s) => s.status === "approved");
   const rowClass =
     "flex min-h-12 items-center gap-3 rounded-md px-4 py-2 font-semibold text-navy no-underline";
 
+  // A retake comes first: the doctor is waiting on the parent, not the other way round.
+  if (retake) {
+    return (
+      <Link href={summaryPath(retake)} className={`${rowClass} bg-amber-50 hover:bg-amber-100`}>
+        <RotateCcw aria-hidden className="size-5 shrink-0 text-amber-ink" />
+        <span className="flex flex-1 flex-col leading-[1.4]">
+          {t("retakeAsked")}
+          <span className="text-small font-normal text-text-2">{t("retakeAskedHint")}</span>
+        </span>
+        <ArrowRight aria-hidden className="size-5 shrink-0" />
+      </Link>
+    );
+  }
+  if (waiting) {
+    return (
+      <Link href={summaryPath(waiting)} className={`${rowClass} bg-sky-50 hover:bg-navy-50`}>
+        <Clock aria-hidden className="size-5 shrink-0 text-teal-deep" />
+        <span className="flex flex-1 flex-col leading-[1.4]">
+          {t("waitingForDoctor")}
+          <span className="text-small font-normal text-text-2">
+            {waiting.status === "in_review" ? t("beingReviewed") : t("inQueue")}
+          </span>
+        </span>
+        <ArrowRight aria-hidden className="size-5 shrink-0" />
+      </Link>
+    );
+  }
   if (open) {
     return (
       <Link href={`/screening/${open.id}`} className={`${rowClass} bg-amber-50 hover:bg-amber-100`}>
@@ -84,7 +122,8 @@ function LastResult({ screening, rowClass }: { screening: ScreeningSummary; rowC
   const tResults = useTranslations("results");
   const tCommon = useTranslations("common");
   const format = useFormatter();
-  const level = screening.risk_class;
+  // The doctor's confirmed class — the only class a parent is ever shown.
+  const level = screening.confirmed_class;
   const date = screening.finalized_at
     ? format.dateTime(new Date(screening.finalized_at), { dateStyle: "medium" })
     : "";
@@ -95,7 +134,11 @@ function LastResult({ screening, rowClass }: { screening: ScreeningSummary; rowC
     >
       <span className="flex flex-1 flex-col leading-[1.4]">
         {t("seeResult")}
-        <span className="text-small font-normal text-text-2">{t("lastResult", { date })}</span>
+        <span className="text-small font-normal text-text-2">
+          {screening.doctor_name
+            ? t("lastResultBy", { date, name: screening.doctor_name })
+            : t("lastResult", { date })}
+        </span>
       </span>
       {screening.is_demo && (
         <span className="inline-flex items-center gap-1 rounded-pill bg-amber-50 px-2.5 py-0.5 text-small text-amber-ink">

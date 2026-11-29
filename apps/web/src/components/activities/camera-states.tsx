@@ -4,55 +4,44 @@ import {
   Camera,
   CameraOff,
   ClipboardCheck,
+  EyeOff,
   Globe,
   Info,
   RefreshCw,
   ShieldCheck,
   Timer,
-  Trash2,
 } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
 import type { ReactNode } from "react";
 
-import { FormAlert } from "@/components/auth/auth-screen";
 import { FlowPage } from "@/components/screening/flow-page";
 import { Button, buttonClasses } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { StateView } from "@/components/ui/state-view";
-import { useErrorMessage } from "@/lib/api/error-message";
 import { Link, useRouter } from "@/lib/i18n/navigation";
-import { useFinalizeScreening } from "@/lib/screening/queries";
-import { resultPath } from "@/lib/screening/results";
+
+import { submitPath } from "@/lib/screening/results";
 
 import { type CaptureStatus, useCapture } from "./capture-provider";
 
-/** "See the result without the games": a questionnaire-only result (SCREENING_SPEC §1). */
+/** "Send it without the games": the doctor then reviews the answers alone (SCREENING_SPEC §1).
+ *  This is a first-class path, because a browser that cannot run the games at all is common. */
 function AnswersOnly({ screeningId, primary }: { screeningId: number; primary?: boolean }) {
   const t = useTranslations("activities.camera");
-  const errorMessage = useErrorMessage();
-  const finalize = useFinalizeScreening(screeningId);
   const router = useRouter();
   const { stop } = useCapture();
   return (
-    <>
-      {finalize.isError && <FormAlert message={errorMessage(finalize.error)} />}
-      <Button
-        variant={primary ? "secondary" : "ghost"}
-        block
-        icon={ClipboardCheck}
-        loading={finalize.isPending}
-        onClick={() =>
-          finalize.mutate(undefined, {
-            onSuccess: () => {
-              stop();
-              router.replace(resultPath(screeningId));
-            },
-          })
-        }
-      >
-        {t("answersOnly")}
-      </Button>
-    </>
+    <Button
+      variant={primary ? "secondary" : "ghost"}
+      block
+      icon={ClipboardCheck}
+      onClick={() => {
+        stop();
+        router.replace(submitPath(screeningId));
+      }}
+    >
+      {t("answersOnly")}
+    </Button>
   );
 }
 
@@ -119,7 +108,7 @@ export function CameraAsk({ screeningId, onStart }: { screeningId: number; onSta
           [
             ["onlyGames", Timer],
             ["staysHere", ShieldCheck],
-            ["nothingSaved", Trash2],
+            ["nothingSaved", EyeOff],
           ] as const
         ).map(([key, Icon]) => (
           <p key={key} className="m-0 flex gap-3">

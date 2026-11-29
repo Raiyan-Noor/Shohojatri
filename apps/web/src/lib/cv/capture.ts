@@ -1,6 +1,7 @@
 // Camera + microphone capture for the activities (SCREENING_SPEC §4.1). Frames are processed
 // in memory at ~15 fps into numeric features; video and audio are never recorded, stored or
-// uploaded. Only a TaskRecorder's numbers leave the device, through the task upload.
+// uploaded. Only a TaskRecorder's numbers leave the device, through the task upload — which is
+// what a panel doctor then reviews (SCREENING_SPEC §8).
 import type { FaceLandmarker, PoseLandmarker } from "@mediapipe/tasks-vision";
 
 import type { components } from "@/lib/api/schema";

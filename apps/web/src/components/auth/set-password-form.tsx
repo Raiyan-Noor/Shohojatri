@@ -1,22 +1,22 @@
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
-import { Check, Circle, CircleCheck, Lock } from "lucide-react";
+import { Check, Lock } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useMemo } from "react";
 import { useForm, useWatch } from "react-hook-form";
 import { z } from "zod";
 
 import { AuthScreen, FormAlert } from "@/components/auth/auth-screen";
+import { PasswordRules } from "@/components/auth/password-rules";
 import { Button } from "@/components/ui/button";
 import { RoleBadge } from "@/components/ui/role-badge";
 import { TextField } from "@/components/ui/text-field";
 import { api, unwrap } from "@/lib/api/client";
 import { useErrorMessage } from "@/lib/api/error-message";
 import { showApiError } from "@/lib/api/form-errors";
-import { passwordChecks, passwordIsAcceptable } from "@/lib/auth/rules";
+import { passwordIsAcceptable } from "@/lib/auth/rules";
 import { homePathFor, useLogout, useMe, useSetMe } from "@/lib/auth/session";
-import { cx } from "@/lib/cx";
 import { useRouter } from "@/lib/i18n/navigation";
 
 /** First login with a temporary password: set your own (design Onboarding 04b). */
@@ -46,12 +46,6 @@ export function SetPasswordForm() {
   });
   const { errors, isSubmitting } = form.formState;
   const [password, confirm] = useWatch({ control: form.control, name: ["password", "confirm"] });
-  const checks = passwordChecks(password);
-  const rules = [
-    { key: "minLength", met: checks.minLength },
-    { key: "digit", met: checks.digit },
-    { key: "match", met: password.length > 0 && password === confirm },
-  ] as const;
 
   const onSubmit = form.handleSubmit(async (values) => {
     try {
@@ -94,25 +88,7 @@ export function SetPasswordForm() {
           error={errors.confirm?.message}
           {...form.register("confirm")}
         />
-        <ul aria-label={t("rulesLabel")} className="m-0 flex list-none flex-col gap-2 p-0">
-          {rules.map(({ key, met }) => (
-            <li
-              key={key}
-              className={cx(
-                "flex items-center gap-2.5 text-[15px]",
-                met ? "text-leaf-ink" : "text-text-2",
-              )}
-            >
-              {met ? (
-                <CircleCheck aria-hidden className="size-5" />
-              ) : (
-                <Circle aria-hidden className="size-5" />
-              )}
-              <span>{t(`rules.${key}`)}</span>
-              <span className="sr-only">{met ? t("ruleMet") : t("ruleNotMet")}</span>
-            </li>
-          ))}
-        </ul>
+        <PasswordRules password={password} confirm={confirm} />
         <div className="mt-auto flex flex-col gap-2 pt-4">
           <FormAlert message={errors.root?.message} />
           <Button type="submit" size="lg" block icon={Check} loading={isSubmitting}>

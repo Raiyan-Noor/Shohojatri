@@ -7,6 +7,8 @@ dependencies = [
     "alembic>=1.20",
     "argon2-cffi>=25.1",
     "fastapi>=0.143",
+    # Outbound calls to Banglalink AppLink (app/applink/client.py).
+    "httpx>=0.28",
     "numpy>=2.3",
     "openai>=2.0",
     "psycopg[binary]>=3.2",

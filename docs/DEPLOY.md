@@ -2,78 +2,173 @@
 
 Two hosts:
 
-- **Render** (Singapore) runs the API (Docker) and Postgres. Its Blueprint is `render.yaml`.
+- **A DigitalOcean Droplet** (Singapore, `sgp1`) runs the API and Postgres in Docker, behind
+  Caddy for HTTPS. Its files are in `deploy/droplet/`.
 - **Vercel** (function region `sin1`) runs the web app from `apps/web`.
 
-The browser only ever talks to the Vercel domain. Next.js rewrites `/api/v1/*` to the API, so the auth cookies stay first-party.
+The browser only ever talks to the Vercel domain. Next.js rewrites `/api/v1/*` to the API, so the
+auth cookies stay first-party.
 
 ```
-browser ──https──▶ Vercel (Next.js, sin1) ──/api/v1/* rewrite──▶ Render API (Singapore) ──▶ Render Postgres
+browser ──https──▶ Vercel (Next.js, sin1) ──/api/v1/* rewrite──▶ Caddy :443 ──▶ API :8000 ──▶ Postgres
+                                                                 └──────── one Droplet, sgp1 ────────┘
 ```
 
-Both deployments are public. The demo banner asks visitors not to enter real children's data. Pages carry `noindex`. Login, sign-up and AI calls are rate-limited (see "Abuse protection" below).
+Only Caddy publishes ports (80, 443). The API and Postgres are reachable only from inside the
+Droplet's Docker network. The Droplet's IPv4 never changes, which is the address Banglalink
+AppLink allowlists.
+
+Both deployments are public. The demo banner asks visitors not to enter real children's data. Pages
+carry `noindex`. Login, sign-up and AI calls are rate-limited (see "Abuse protection" below).
 
 ## Before you start
 
 You need:
 
-- Accounts on GitHub, Render and Vercel. `render.yaml` uses Render's **free** plans; see "Free plan limits" below.
-- This repository pushed to GitHub, with `render.yaml` at the root.
+- A DigitalOcean account with billing set up, and a GitHub account with admin rights on the
+  repository the Droplet deploys from.
+- A Vercel account.
 - An OpenAI API key. Production refuses to start without one.
+- A hostname for the API whose DNS you control, e.g. `api.example.org`. Caddy gets its
+  Let's Encrypt certificate for this name. Without a domain, `<ip-with-dashes>.sslip.io`
+  (e.g. `203-0-113-7.sslip.io`) resolves to the Droplet and works too.
+- On your machine: `doctl` (`winget install DigitalOcean.Doctl`), and OpenSSH (built into
+  Windows).
 
-### Pick your two addresses first
-
-Each service needs the other's address:
-
-- the API needs the web address for share links;
-- the web app needs the API address for its rewrite.
-
-So decide both names up front:
-
-| | Name to choose | Address it gives |
+| Item | Size | Cost/month |
 |---|---|---|
-| Vercel project | e.g. `shohojatri` | `https://shohojatri.vercel.app` |
-| Render service | `shohojatri-api` (from `render.yaml`) | `https://shohojatri-api.onrender.com` |
+| Droplet | `s-1vcpu-1gb`, Ubuntu 24.04, `sgp1` | ~$6 |
+| Droplet backups | weekly | +20% |
+| Fixed outbound IP | the Droplet's own IPv4 | $0 |
 
-If a name is taken, the host adds a suffix. Step 3 fixes that.
+The 1 GB size runs two uvicorn workers next to Postgres, with 1 GB of swap. If `dmesg` shows the
+OOM killer, set `WEB_CONCURRENCY=1` or resize to 2 GB (`doctl compute droplet-action resize`).
 
-## 1. Render: API + Postgres from the Blueprint
+## 1. Keys
 
-1. Sign in at <https://dashboard.render.com>.
-2. Click **New +** → **Blueprint**.
-3. Connect GitHub if asked. Pick this repository and branch `main`.
-4. Give the Blueprint a name (e.g. `shohojatri`). Render reads `render.yaml` and lists two resources:
-   - web service `shohojatri-api` (Docker, Singapore);
-   - database `shohojatri-db` (Postgres 17, Singapore).
-5. Render asks for the two variables marked `sync: false`:
-   - `OPENAI_API_KEY`: your OpenAI key.
-   - `PUBLIC_WEB_URL`: the Vercel address you picked, e.g. `https://shohojatri.vercel.app` (https, no trailing slash).
+Make two SSH keys on your machine. The private halves never leave it, except the CI key, which goes
+into a GitHub secret.
 
-   Everything else comes from `render.yaml`. `JWT_SECRET` is generated once, and `DATABASE_URL` is wired to the database.
-6. Click **Apply** / **Deploy Blueprint**. The database comes up first, then the API image builds (about 3–5 min).
-7. On every start the API container (`apps/api/scripts/start.sh`):
-   - runs `alembic upgrade head`;
-   - seeds the demo data, because `SEED_DEMO=true` (see "Seeding" below);
-   - starts uvicorn with 2 workers and proxy headers on `$PORT`.
-8. Open the `shohojatri-api` service:
-   - **Events** shows the deploy as live once the health check passes.
-   - Copy its address from the top of the page, e.g. `https://shohojatri-api.onrender.com`.
-   - Open `<that address>/api/v1/health`. It should show `{"status":"ok","database":"ok"}`.
+```
+ssh-keygen -t ed25519 -f ~/.ssh/shohojatri_admin -C shohojatri-admin
+ssh-keygen -t ed25519 -f ~/.ssh/shohojatri_ci -N "" -C shohojatri-ci
+```
 
-If the deploy fails straight away, open **Logs**. A missing or invalid production variable stops the API at startup with a message such as:
+- `shohojatri_admin` is yours: it logs in as `root` (setup only) and as `deploy`.
+- `shohojatri_ci` is for GitHub Actions. On the Droplet it can only run `deploy.sh`: no shell, no
+  port forwarding.
+
+Then give `doctl` a token (DigitalOcean → **API** → **Generate New Token**). Choose **Custom
+scopes** and tick only what this setup uses: Droplets, SSH keys, firewalls, domains, tags,
+monitoring, plus read on regions, sizes and images. Give it an expiry, and leave out account and
+billing. Paste it into this prompt, not into a chat:
+
+```
+doctl auth init --context shohojatri
+doctl auth switch --context shohojatri
+```
+
+## 2. Create the Droplet
+
+```
+doctl compute ssh-key import shohojatri-admin --public-key-file ~/.ssh/shohojatri_admin.pub
+doctl compute droplet create shohojatri-api --region sgp1 --size s-1vcpu-1gb \
+  --image ubuntu-24-04-x64 --enable-backups --enable-monitoring --tag-name shohojatri \
+  --ssh-keys "$(doctl compute ssh-key list --format ID,Name --no-header | awk '$2=="shohojatri-admin"{print $1}')" \
+  --wait
+doctl compute droplet get shohojatri-api --format PublicIPv4 --no-header
+```
+
+Add a cloud firewall too, in front of the one `setup.sh` turns on inside the Droplet:
+
+```
+doctl compute firewall create --name shohojatri-api --tag-names shohojatri \
+  --inbound-rules "protocol:tcp,ports:22,address:0.0.0.0/0,address:::/0 protocol:tcp,ports:80,address:0.0.0.0/0,address:::/0 protocol:tcp,ports:443,address:0.0.0.0/0,address:::/0 protocol:udp,ports:443,address:0.0.0.0/0,address:::/0" \
+  --outbound-rules "protocol:tcp,ports:all,address:0.0.0.0/0,address:::/0 protocol:udp,ports:all,address:0.0.0.0/0,address:::/0 protocol:icmp,address:0.0.0.0/0,address:::/0"
+```
+
+Point the API hostname's DNS **A record** at the Droplet's IPv4 now. Caddy can only get a
+certificate once the name resolves.
+
+## 3. Set up the server
+
+From the repository root on your machine, with `<ip>` the Droplet's address and `<repo>` the SSH
+clone URL (e.g. `git@github.com:owner/Shohojatri.git`):
+
+```
+ssh -i ~/.ssh/shohojatri_admin root@<ip> "sh -s -- <repo> '$(cat ~/.ssh/shohojatri_ci.pub)'" < deploy/droplet/setup.sh
+```
+
+`setup.sh` is safe to re-run. It:
+
+- installs Docker, Compose, git, ufw and automatic security updates;
+- adds 1 GB of swap;
+- creates the `deploy` user, which your admin key and (restricted to `deploy.sh`) the CI key can
+  log in as;
+- turns off SSH password logins and opens only 22, 80 and 443;
+- makes a read-only GitHub deploy key and clones the repository to `/home/deploy/shohojatri`;
+- schedules the nightly database dump (see "Backups").
+
+**The first run stops at the clone** for a private repository. It prints a public key: add it in
+GitHub under **Settings → Deploy keys** (read-only, no write access), then run the same command
+again.
+
+## 4. Configure and start
+
+```
+ssh -i ~/.ssh/shohojatri_admin deploy@<ip>
+cd shohojatri
+sh deploy/droplet/init-env.sh api.example.org https://shohojatri.vercel.app
+sh deploy/droplet/set-env.sh OPENAI_API_KEY        # asks for the key without showing it
+sh deploy/droplet/deploy.sh
+```
+
+- `init-env.sh` writes `deploy/droplet/.env` from `.env.example`. It generates
+  `POSTGRES_PASSWORD`, `JWT_SECRET` and `APPLINK_WEBHOOK_SECRET` once, and refuses to overwrite an
+  existing `.env`.
+- `set-env.sh` saves one value and restarts the API if it is running; before the first deploy it
+  only saves it.
+- `deploy.sh` builds the API image, then starts Postgres, the API and Caddy, and waits until all
+  are healthy. On every start the API container (`apps/api/scripts/start.sh`):
+  - runs `alembic upgrade head`;
+  - seeds the demo data, because `SEED_DEMO=true` (see "Seeding" below);
+  - starts uvicorn with 2 workers, trusting the `X-Forwarded-*` headers from Caddy.
+
+Open `https://api.example.org/api/v1/health`. It should show `{"status":"ok","database":"ok"}`.
+
+If the API never turns healthy, `docker compose -f deploy/droplet/compose.yml logs api` shows why. A
+missing or invalid production variable stops the API at startup with a message such as:
 
 ```
 ConfigurationError: ENV=production but: OPENAI_API_KEY is required; PUBLIC_WEB_URL must be …
 ```
 
-Fix it under **Environment**, then save. Saving redeploys.
+If Caddy has no certificate, check `docker compose -f deploy/droplet/compose.yml logs caddy`.
+Usually the DNS record doesn't point at the Droplet yet.
 
-## 2. Vercel: the web app
+## 5. Deploy on every push (GitHub Actions)
+
+`.github/workflows/deploy-api.yml` runs the API tests, then SSHes into the Droplet as `deploy`. The
+CI key's forced command runs `deploy.sh`. Add three repository secrets (**Settings → Secrets and
+variables → Actions**):
+
+| Secret | Value |
+|---|---|
+| `DROPLET_HOST` | the Droplet's IPv4 |
+| `DROPLET_SSH_KEY` | the contents of `~/.ssh/shohojatri_ci` (the private key) |
+| `DROPLET_KNOWN_HOSTS` | the output of `ssh-keyscan -t ed25519 <ip>` |
+
+With the GitHub CLI: `gh secret set DROPLET_SSH_KEY < ~/.ssh/shohojatri_ci`, and so on.
+
+Then run the workflow once by hand (**Actions → Deploy API → Run workflow**) to check it.
+
+## 6. Vercel: the web app
 
 1. Sign in at <https://vercel.com>. Click **Add New…** → **Project**.
 2. Import the same GitHub repository.
 3. On the configure screen:
-   - **Project Name**: the name you picked (e.g. `shohojatri`).
+   - **Project Name**: e.g. `shohojatri`. It must match the `PUBLIC_WEB_URL` you gave `init-env.sh`.
+     If it doesn't, run `set-env.sh PUBLIC_WEB_URL https://…` on the Droplet.
    - **Framework Preset**: Next.js (detected).
    - **Root Directory**: click **Edit**, choose `apps/web`, then **Continue**.
    - **Build and Output Settings**: leave the defaults, with no overrides. `apps/web/vercel.json` sets the install and build commands to pnpm 12.11.2 (the version in `package.json`'s `packageManager`; keep the two in sync). Vercel's own pnpm detection only reads the repository root, which has no `package.json`, and older pnpm versions can't read this lockfile. `pnpm build` downloads and checks the MediaPipe models and copies the WASM into `public/models`.
@@ -81,23 +176,14 @@ Fix it under **Environment**, then save. Saving redeploys.
 
      | Name | Value |
      |---|---|
-     | `API_ORIGIN` | the Render address from step 1.8, e.g. `https://shohojatri-api.onrender.com` (no trailing slash) |
-4. Click **Deploy** (about 2–4 min). `vercel.json` puts the functions in `sin1` (Singapore), next to the API.
+     | `API_ORIGIN` | `https://api.example.org` (the API hostname, no trailing slash) |
+4. Click **Deploy** (about 2–4 min). `vercel.json` puts the functions in `sin1` (Singapore), next to the Droplet.
 5. Open the deployment's address. It should redirect to `/bn` and show the demo banner.
 
-`API_ORIGIN` is compiled into the rewrites at build time. After changing it, redeploy (step 5 below).
+`API_ORIGIN` is compiled into the rewrites at build time. After changing it, redeploy (see
+"Redeploying").
 
-## 3. Line the two addresses up
-
-1. In Vercel, open **Settings** → **Domains** and note the production address.
-2. If it differs from what you gave Render:
-   - In Render, open `shohojatri-api` → **Environment**.
-   - Set `PUBLIC_WEB_URL` to the real address and click **Save Changes**. The API redeploys.
-3. If the Render address differs from what you gave Vercel:
-   - Update `API_ORIGIN` in Vercel under **Settings** → **Environment Variables**.
-   - Then redeploy (step 5).
-
-## 4. Check it
+## 7. Check it
 
 From a checkout of this repository (Python 3.10+, no packages needed):
 
@@ -114,13 +200,13 @@ It runs the same flow through the web app, its rewrite and the API, against the 
 5. creates a share link and opens it without a login;
 6. deletes the screening again (`--keep` leaves it).
 
-To check the companion chat (needs `OPENAI_API_KEY` on Render; it uses 8 of each demo user's daily LLM calls):
+To check the companion chat (it uses 8 of each demo user's daily LLM calls):
 
 ```
 python scripts/try_chat.py https://shohojatri.vercel.app
 ```
 
-It asks 8 sample questions as the parent, teacher and doctor, and prints each answer with its sources, the urgent flag, the time to the first text and the total time. **Streaming through the rewrite:** the chat answers with server-sent events, sent `Cache-Control: no-cache, no-transform` so that proxies don't buffer them. Locally, through `next dev` and its rewrite, a reply arrives in many chunks as it is written. If on Vercel the time to first text is close to the total time, the rewrite is buffering. The fix would be to call the API origin directly for `POST /children/{id}/chat` only, which needs CORS with credentials and cross-site cookies; it isn't built, because it hasn't been needed so far.
+It asks 8 sample questions as the parent, teacher and doctor, and prints each answer with its sources, the urgent flag, the time to the first text and the total time. **Streaming through the rewrite:** the chat answers with server-sent events, sent `Cache-Control: no-cache, no-transform` so that proxies don't buffer them, and Caddy flushes each chunk (`flush_interval -1`). If on Vercel the time to first text is close to the total time, the rewrite is buffering. The fix would be to call the API origin directly for `POST /children/{id}/chat` only, which needs CORS with credentials and cross-site cookies; it isn't built, because it hasn't been needed so far.
 
 Then by hand, on a phone:
 
@@ -131,41 +217,64 @@ Then by hand, on a phone:
 5. In the name game, "Call now" vibrates on Android and flashes the screen on iPhone.
 6. On iPhone (Safari), the home shows the Share → Add to Home Screen steps instead of an install button.
 
-## 5. Redeploying
+## Redeploying
 
 - **Code changes:** push to `main`.
-  - Render redeploys the API only when something under `apps/api/` or `render.yaml` changed (`buildFilter`).
+  - The GitHub Action tests and redeploys the API only when something under `apps/api/`,
+    `deploy/droplet/` or the workflow itself changed. A failing test stops the deploy.
+  - The API is down for about a minute while the new container migrates, seeds and starts.
   - Vercel redeploys the web app on every push.
-  - Migrations run automatically on each API start.
-- **Render, by hand:** `shohojatri-api` → **Manual Deploy** → **Deploy latest commit**. After changing `render.yaml`, Render applies it when the Blueprint syncs; you can also sync from **Blueprints** → your Blueprint → **Manual Sync**.
+- **The API, by hand:** `ssh deploy@<ip> "sh shohojatri/deploy/droplet/deploy.sh"`, or
+  **Actions → Deploy API → Run workflow**.
 - **Vercel, by hand:** **Deployments** → the latest one → **⋯** → **Redeploy**. Do this after changing any environment variable, since `API_ORIGIN` is read at build time.
-- **API environment variables:** change them in Render under **Environment**. Saving redeploys the service.
-- **Rotating `JWT_SECRET`** logs everyone out. Change it in Render (any random string of 32+ characters), then save.
+- **API environment variables:** `sh deploy/droplet/set-env.sh NAME value` on the Droplet. It saves
+  the value and restarts the API. Leave out the value to be asked for it without echo
+  (`ssh -t deploy@<ip> …`).
+- **Rotating `JWT_SECRET`** logs everyone out: `set-env.sh JWT_SECRET "$(openssl rand -hex 32)"`.
+- **Never change `POSTGRES_PASSWORD`** in `.env` alone: Postgres keeps the password it was first
+  started with, and the API would be locked out.
 
 ## Seeding
 
-- `SEED_DEMO=true` (the default in `render.yaml`) runs `python -m app.seed` on every API start. It is idempotent: it only creates what is missing, so nothing is duplicated or reset.
-- To stop seeding, set `SEED_DEMO=false` in Render. Existing demo data stays.
-- There is no Shell on the free plan. To re-seed, restart the service (**Manual Deploy** → **Restart service**) while `SEED_DEMO=true`.
+- `SEED_DEMO=true` (the default in `.env.example`) runs `python -m app.seed` on every API start. It is idempotent: it only creates what is missing, so nothing is duplicated or reset.
+- To stop seeding, `set-env.sh SEED_DEMO false`. Existing demo data stays.
+- To re-seed, restart the API while `SEED_DEMO=true`:
+  `docker compose -f deploy/droplet/compose.yml restart api`.
 - The seeded accounts all use the password `demo1234`. That is fine for a pitch demo only.
 
-## Free plan limits
+## Backups
 
-- **The API sleeps** after 15 minutes without requests, and the next request takes about a minute.
-  - Before a pitch, open the site (or `<api address>/api/v1/health`) 2–3 minutes early, and keep it open.
-  - An uptime pinger hitting `/api/v1/health` every 10 minutes keeps it awake. One always-on free service uses about 744 of Render's 750 free instance hours a month.
-- **The free database is deleted 30 days after it is created.**
-  - Render emails before it expires.
-  - To keep the data, upgrade it in the dashboard (`shohojatri-db` → **Upgrade**, e.g. to `0.1c-256mb`) and change `plan:` in `render.yaml` to match.
-  - Or let it go: create a new free database and redeploy. The API migrates and re-seeds an empty database on start.
-- **One free database per workspace;** 512 MB RAM and a fraction of a CPU for the API.
-  - Two uvicorn workers fit, but the first request after a deploy is slow.
-  - If Render reports out-of-memory restarts, set `WEB_CONCURRENCY=1`.
-- **Moving to paid** later: change both `plan:` values in `render.yaml` (web `0.5c-512mb`, database `0.1c-256mb`), push, and sync the Blueprint.
+- **Nightly dump:** cron runs `deploy/droplet/backup.sh` at 03:30 Bangladesh time. It writes
+  `~deploy/backups/shohojatri-<time>.dump` (`pg_dump -Fc`), keeps 14 days, and logs to
+  `~deploy/backup.log`.
+- **Weekly Droplet backups** (`--enable-backups`) copy the whole disk, dumps included, off the
+  machine. The nightly dumps alone sit on the same disk as the database.
+- **Restore** a dump (this replaces what is in the database):
+
+  ```
+  cd ~/shohojatri
+  docker compose -f deploy/droplet/compose.yml stop api
+  docker compose -f deploy/droplet/compose.yml exec -T db \
+    pg_restore -U shohojatri -d shohojatri --clean --if-exists < ~/backups/shohojatri-<time>.dump
+  docker compose -f deploy/droplet/compose.yml start api
+  ```
+
+- **Copy a dump to your machine:** `scp deploy@<ip>:backups/shohojatri-<time>.dump .`
+
+## Server upkeep
+
+- Security updates install themselves. Some need a reboot: `ssh root@<ip> reboot`. Every container
+  restarts on its own (`restart: unless-stopped`).
+- Disk: `df -h /` and `docker system df`. Container logs are capped at 50 MB each. `deploy.sh`
+  prunes old images.
+- Logs: `docker compose -f deploy/droplet/compose.yml logs -f api` (or `caddy`, `db`).
+- The DigitalOcean dashboard graphs CPU, memory and disk (`--enable-monitoring`) and can email
+  alerts (**Monitoring → Create alert policy**).
 
 ## Abuse protection
 
-The deployment is public, so these are on by default. Each is a Render environment variable; `0` turns a limit off.
+The deployment is public, so these are on by default. Each is a variable in
+`deploy/droplet/.env`; `0` turns a limit off.
 
 | Variable | Default | Effect |
 |---|---|---|
@@ -173,17 +282,121 @@ The deployment is public, so these are on by default. Each is a Render environme
 | `LOGIN_FAILURES_PER_ACCOUNT` | 10 / 15 min | Wrong passwords for one account. Successful logins don't count, so a room full of people can share `parent@demo.bd`. |
 | `SIGNUPS_PER_IP` | 10 / hour | New accounts from one address. |
 | `LLM_DAILY_CAP` | 50 / user / day | OpenAI calls (Bangladesh day). Past it, AI features fall back as if unconfigured. |
+| `OTP_REQUESTS_PER_IP` | 10 / hour | Password-reset codes requested from one address. |
+| `OTP_DAILY_CAP_PER_PHONE` | 3 / number / day | Codes per number (Bangladesh day). Counts numbers with no account too, or the cap itself would reveal who is registered. |
+| `OTP_VERIFY_ATTEMPTS` | 5 / code | Guesses per code, after which even the right one fails. |
+| `SMS_DAILY_CAP` | 500 / day | Campaign messages we will send in a day, hit before AppLink's own E1319. |
 
 - Counts live in Postgres, so they hold across both workers.
 - Addresses and identifiers are stored only as SHA-256 hashes.
+- The client address comes from `X-Forwarded-For`, set by Vercel's rewrite and passed on by Caddy
+  (`trusted_proxies` in `deploy/droplet/Caddyfile`). Anyone calling the API hostname directly can
+  forge that header. That was also true on the previous host.
 - Screening task uploads are capped at 5 MB.
 - **Shared-IP caveat:** a whole room on one Wi-Fi shares one public address. If an audience of more than ~30 people logs in within 15 minutes, raise `LOGIN_ATTEMPTS_PER_IP` for the event.
+- A repeat reset request within 60 seconds returns the same code and sends nothing, so a double-tapped button cannot charge anyone twice.
+
+## The review panel
+
+A submitted screening waits for a human, so **a deploy with nobody on the panel leaves parents
+waiting indefinitely.** After the first deploy:
+
+1. Log in as the admin, open **Specialists**, and put at least one specialist on the review
+   panel. They need a registration number first — it is printed on every report they sign.
+2. `GET /admin/panel` (the admin's "Review panel" page) shows what is queued, the longest wait
+   and who is on the panel. It warns when screenings are waiting and the panel is empty.
+
+`python -m app.seed` already puts `doctor@demo.bd` on the panel, so a demo deploy works out of
+the box.
+
+## SMS and OTP (Banglalink AppLink)
+
+**Nothing here is needed for the demo.** Leave `APPLINK_APPLICATION_ID` and `APPLINK_PASSWORD`
+unset and the app runs exactly as before: the login screen keeps its "contact the team" help
+text instead of offering a reset by SMS, and campaign messages are delivered in-app only. Set
+only one of the two and the service refuses to start, because half-configured fails silently on
+the first send.
+
+### What is still blocked
+
+| | |
+|---|---|
+| **App approval** | The AppLink app is registered for Banglalink (SMS + Subscription) but not yet approved. `APPLICATION_ID` (format `APP_000375`) appears in the dashboard on approval; the API key is emailed. |
+| **The IP allowlist** | AppLink only accepts calls from provisioned addresses and answers `E1303` otherwise. Ask them to allowlist the Droplet's IPv4. |
+| **Who pays** | The subscriber is charged per message on this registration. `docs/OPEN_QUESTIONS.md` #22–#24 must be settled before a single message goes to a real parent. |
+
+### The static IP
+
+The Droplet calls AppLink from its own public IPv4, which stays the same for the Droplet's
+lifetime, so `APPLINK_PROXY_URL` stays empty. **Destroying and re-creating the Droplet changes
+the address.** To keep one address across re-creations, assign a DigitalOcean Reserved IP. Note
+that outbound traffic still leaves from the Droplet's own IPv4 unless you route it through the
+Reserved IP's anchor gateway, so allowlist whichever address `curl -4 ifconfig.me` prints on the
+Droplet.
+
+Start the allowlist request **the day the app is approved**, not the day of a demo: it goes
+through their support.
+
+### The three webhooks
+
+AppLink signs nothing, so each registered URL carries a secret and anything else gets a 404:
+
+```
+https://api.example.org/api/v1/sms/inbound?k=<APPLINK_WEBHOOK_SECRET>
+https://api.example.org/api/v1/sms/subscription-notifications?k=<APPLINK_WEBHOOK_SECRET>
+https://api.example.org/api/v1/sms/delivery-reports?k=<APPLINK_WEBHOOK_SECRET>
+```
+
+`init-env.sh` generates `APPLINK_WEBHOOK_SECRET`; read it with
+`grep APPLINK_WEBHOOK_SECRET deploy/droplet/.env` on the Droplet and paste the full URLs into
+AppLink's app registration. Two of the three were registered without the secret and need
+updating; **`/sms/delivery-reports` is new and needs adding**. With the variable unset all three
+answer 404 on purpose.
+
+A webhook payload can only record an event, move a delivery state or switch someone's messages
+off. It can never change a password, grant access or create a session.
+
+### The first live test
+
+1. Set both credentials with `set-env.sh`; confirm `GET /api/v1/client-config` reports
+   `"otp_available": true`.
+2. Reset the password of a **team** account on a Banglalink SIM — not a parent's.
+3. Read the `applink_events` row from `/sms/subscription-notifications` to see what the
+   verification did to the subscription, and check the bill on that SIM (#22).
+4. Send one campaign to that same SIM only (audience `district`, a district only it is in).
+
+`scripts/smoke_test.py` deliberately never sends a real code or message: it would charge a real
+person on every deploy check.
+
+## Moving off Render
+
+The API and database ran on Render until this setup replaced it. To finish the move:
+
+1. **Data.** The demo needs none: an empty database migrates and re-seeds on the first start. To
+   keep what's on Render, allow your IP on the Render database (**shohojatri-db → Access
+   Control**), then:
+
+   ```
+   pg_dump -Fc "<Render external connection string>" > render.dump
+   scp render.dump deploy@<ip>:
+   ```
+
+   and restore it on the Droplet as in "Backups", before the first `deploy.sh` or with the API
+   stopped.
+2. Point Vercel's `API_ORIGIN` at the new hostname and redeploy. Run `scripts/smoke_test.py`.
+3. Re-register the AppLink webhooks on the new hostname (if they were registered).
+4. In Render, delete the `shohojatri-api` service and the `shohojatri-db` database, then the
+   Blueprint. Delete `render.yaml` from the repository in the same change that updates this
+   section.
 
 ## Where things are
 
 | What | Where |
 |---|---|
-| Blueprint | `render.yaml` |
+| Stack (Caddy, API, Postgres) | `deploy/droplet/compose.yml`, `deploy/droplet/Caddyfile` |
+| Server setup, env, deploy, backups | `deploy/droplet/setup.sh`, `init-env.sh`, `set-env.sh`, `deploy.sh`, `backup.sh` |
+| Production variables | `deploy/droplet/.env.example` (on the Droplet: `deploy/droplet/.env`) |
+| CI deploy | `.github/workflows/deploy-api.yml` |
 | API image and start | `apps/api/Dockerfile`, `apps/api/scripts/start.sh` |
 | API settings and production checks | `apps/api/app/core/config.py`, `apps/api/.env.example` |
 | Web rewrites, cache headers | `apps/web/next.config.ts` |
@@ -191,3 +404,4 @@ The deployment is public, so these are on by default. Each is a Render environme
 | Service worker | `apps/web/src/sw/sw.ts` (built by `src/app/serwist/[path]/route.ts`) |
 | MediaPipe files | `apps/web/scripts/mediapipe-assets.mjs`, `scripts/prepare-models.mjs` → `public/models/<version>/` |
 | Smoke test | `scripts/smoke_test.py` |
+| Claude Code guard rails (no `doctl … delete`, no volume removal over SSH) | `.claude/settings.json` |

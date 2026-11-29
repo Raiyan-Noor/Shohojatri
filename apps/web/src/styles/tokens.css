@@ -37,10 +37,15 @@
 
 /* ===== typography ===== */
 :root{
-/* Families come from next/font (src/app/[locale]/layout.tsx), which sets --font-baloo / --font-hind. */
+/* Families come from next/font (src/app/[locale]/layout.tsx), which sets --font-baloo / --font-hind
+   / --font-bn-digits. Deviation from the handoff (keep on re-copy): --font-bn-digits leads the body
+   and mono stacks. It is a Bengali-digits-only subset (unicode-range U+09E6–09EF) that overrides
+   Hind Siliguri's closed-loop ১ with the open curve readers expect; it cannot affect letters or
+   Latin digits. --font-display keeps Baloo first — its ১ is already an open curve that matches its
+   own letterforms. Hind Siliguri closes the mono stack so Bangla text there never hits a system font. */
 --font-display:var(--font-baloo),var(--font-hind),system-ui,sans-serif;
---font-body:var(--font-hind),system-ui,sans-serif;
---font-mono:ui-monospace,'SFMono-Regular',Menlo,monospace;
+--font-body:var(--font-bn-digits),var(--font-hind),system-ui,sans-serif;
+--font-mono:var(--font-bn-digits),ui-monospace,'SFMono-Regular',Menlo,monospace,var(--font-hind);
 --fw-regular:400;--fw-medium:500;--fw-semibold:600;--fw-bold:700;
 /* Scale — mobile-first. Body never below 16px. */
 --fs-display:36px;--fs-h1:28px;--fs-h2:22px;--fs-h3:19px;--fs-body-lg:18px;--fs-body:16px;--fs-small:14px;--fs-caption:13px;

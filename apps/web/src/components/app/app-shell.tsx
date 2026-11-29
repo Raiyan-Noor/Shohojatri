@@ -1,6 +1,6 @@
 "use client";
 
-import { LogOut, Settings } from "lucide-react";
+import { ClipboardList, LogOut, Settings, Users } from "lucide-react";
 import Image from "next/image";
 import { useLocale, useTranslations } from "next-intl";
 import type { ReactNode } from "react";
@@ -8,7 +8,8 @@ import type { ReactNode } from "react";
 import { NotificationBell } from "@/components/notifications/notification-bell";
 import { Button } from "@/components/ui/button";
 import { LanguageToggle } from "@/components/ui/language-toggle";
-import { homePathFor, useLogout, useMe } from "@/lib/auth/session";
+import { homePathFor, isPanelReviewer, useLogout, useMe } from "@/lib/auth/session";
+import { useReviewQueue } from "@/lib/reviews/queries";
 import { cx } from "@/lib/cx";
 import { Link } from "@/lib/i18n/navigation";
 
@@ -16,6 +17,42 @@ const WORDMARKS = {
   bn: { src: "/brand/wordmark_bn.png", width: 96 },
   en: { src: "/brand/wordmark_en.png", width: 143 },
 } as const;
+
+/** The reviewer's way back to the queue, with how many screenings are waiting. */
+function ReviewsLink() {
+  const t = useTranslations("review");
+  const queue = useReviewQueue();
+  const waiting = queue.data?.filter((row) => !row.claimed).length ?? 0;
+  return (
+    <Link
+      href="/reviews"
+      className="inline-flex min-h-12 shrink-0 items-center gap-1.5 rounded-pill px-3 font-semibold text-navy hover:bg-navy-50"
+    >
+      <ClipboardList aria-hidden className="size-5" />
+      <span className="max-sm:sr-only">{t("nav")}</span>
+      {waiting > 0 && (
+        <span className="inline-flex min-w-5.5 items-center justify-center rounded-pill bg-navy px-1.5 text-caption font-bold text-white">
+          {waiting}
+        </span>
+      )}
+    </Link>
+  );
+}
+
+/** A reviewer logs in to the queue, so the way to their children (and to asking a parent for
+ *  access to one) has to be in the header, not only behind a URL. */
+function ChildrenLink() {
+  const t = useTranslations("review");
+  return (
+    <Link
+      href="/specialist"
+      className="inline-flex min-h-12 shrink-0 items-center gap-1.5 rounded-pill px-3 font-semibold text-navy hover:bg-navy-50"
+    >
+      <Users aria-hidden className="size-5" />
+      <span className="max-sm:sr-only">{t("navChildren")}</span>
+    </Link>
+  );
+}
 
 /** Header + content column for logged-in pages. Final shells (BottomNav/Sidebar) come in B14. */
 export function AppShell({ wide = false, children }: { wide?: boolean; children: ReactNode }) {
@@ -39,6 +76,12 @@ export function AppShell({ wide = false, children }: { wide?: boolean; children:
               className="h-8.5 w-auto"
             />
           </Link>
+          {isPanelReviewer(me) && (
+            <>
+              <ReviewsLink />
+              <ChildrenLink />
+            </>
+          )}
           {/* Admins never deal with children, so they get no notifications. */}
           {me && me.role !== "admin" && <NotificationBell />}
           {me?.role === "parent" && (

@@ -15,7 +15,7 @@ TASK_UPLOAD_MAX_BYTES = 5 * 1024 * 1024
 TASK_UPLOAD_PATH = re.compile(r"^/api/v1/screenings/[^/]+/tasks/[^/]+$")
 
 
-class TaskUploadLimit:
+class UploadLimit:
     def __init__(self, app: ASGIApp, max_bytes: int = TASK_UPLOAD_MAX_BYTES) -> None:
         self.app = app
         self.max_bytes = max_bytes

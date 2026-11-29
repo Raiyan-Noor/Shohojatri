@@ -42,6 +42,11 @@ class Need(StrEnum):
     use_chat = "use:chat"  # within the viewer's scope
     write_profile = "write:profile"
     manage_access = "manage:access"  # approve/revoke, regenerate ID, delete child, see audit
+    # Panel review (SCREENING_SPEC §8). Never granted through ChildAccess: a panel reviewer has
+    # no AccessGrant, and `app/core/reviews.py` audits them with these verbs instead. They are
+    # listed here only so the table stays total and a stray `authorize()` call 403s.
+    read_screening_review = "read:screening_review"
+    write_screening_review = "write:screening_review"
 
     @property
     def verb(self) -> str:
@@ -85,6 +90,8 @@ PERMISSIONS: dict[Need, dict[Holder, Rule]] = {
     Need.use_chat: {P: True, E: True, C: True},
     Need.write_profile: {P: True, E: False, C: False},
     Need.manage_access: {P: True, E: False, C: False},
+    Need.read_screening_review: {P: False, E: False, C: False},
+    Need.write_screening_review: {P: False, E: False, C: False},
 }
 
 

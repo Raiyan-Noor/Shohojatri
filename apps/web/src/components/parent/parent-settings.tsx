@@ -3,6 +3,7 @@
 import { FlaskConical } from "lucide-react";
 import { useTranslations } from "next-intl";
 
+import { SmsPreferences } from "@/components/parent/sms-preferences";
 import { Card } from "@/components/ui/card";
 import { ChoiceCard } from "@/components/ui/choice-card";
 import { Switch } from "@/components/ui/switch";
@@ -17,6 +18,7 @@ export function ParentSettings() {
   return (
     <div className="mx-auto flex w-full max-w-(--reading-max) flex-col gap-5">
       <h1 className="m-0 font-display text-h1 font-bold text-text-1">{t("title")}</h1>
+      <SmsPreferences />
       <Card className="flex flex-col gap-4">
         <div className="flex items-start gap-3">
           <span className="flex size-11 shrink-0 items-center justify-center rounded-[14px] bg-amber-50 text-amber-ink">

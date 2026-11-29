@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowRight, Compass, Smartphone, Trash2, Users } from "lucide-react";
+import { ArrowRight, Compass, Smartphone, Stethoscope, Users } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useState } from "react";
 
@@ -17,11 +17,13 @@ import { FlowPage } from "./flow-page";
 import { IconTile } from "./icon-tile";
 
 // SCREENING_SPEC §2. Changing any of this text means a new CONSENT_VERSION (lib/screening/rules).
+// Exactly four, because the title and `errors.consent_required` both say "four"
+// (screening-consent-3, SCREENING_SPEC §2).
 const POINTS = [
   { key: "notDiagnosis", icon: Compass, tone: "calm" },
-  { key: "onDevice", icon: Smartphone, tone: "sky" },
-  { key: "delete", icon: Trash2, tone: "warm" },
-  { key: "sharing", icon: Users, tone: "leaf" },
+  { key: "doctorReviews", icon: Stethoscope, tone: "sky" },
+  { key: "onDevice", icon: Smartphone, tone: "warm" },
+  { key: "waitForDoctor", icon: Users, tone: "leaf" },
 ] as const;
 
 /** Step 2: the four consent points. Stored with the text version and time. */
@@ -76,6 +78,8 @@ function ConsentForm({ screening }: { screening: Screening }) {
         selected={agreed}
         onSelect={() => setAgreed((value) => !value)}
       />
+      {/* The honest device note: a phone that cannot record must not feel like a failure. */}
+      <p className="m-0 text-small leading-[1.6] text-text-2">{t("deviceNote")}</p>
       {accept.isError && <FormAlert message={errorMessage(accept.error)} />}
     </FlowPage>
   );

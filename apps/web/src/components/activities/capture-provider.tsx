@@ -114,7 +114,8 @@ export function CaptureProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
-  // Turn the camera off when the parent leaves the activities.
+  // Turn the camera off when the parent leaves the activities: every track is stopped, and the
+  // frames held in memory for the current task go with it.
   useEffect(() => () => sessionRef.current?.close(), []);
 
   // Keep the screen on while the camera is in use: the name game can take a few minutes.

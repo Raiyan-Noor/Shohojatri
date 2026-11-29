@@ -9,7 +9,6 @@ from app.models import Informant, Locale, ScreeningStatus
 from app.scoring.inputs import AudioEvent, Frame, Marker
 from app.scoring.items import ItemType
 from app.scoring.names import RiskClass
-from app.scoring.results import RiskResult
 
 OtherText = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=1000)]
 
@@ -120,6 +119,10 @@ class TaskOut(BaseModel):
 
 
 class ScreeningSummary(BaseModel):
+    """Every card and list the parent sees. There is **no score field and no AI class** here,
+    so the home screen, the child timeline and the screening list cannot show one even by
+    accident (SCREENING_SPEC §6.6)."""
+
     id: int
     child_id: int
     status: ScreeningStatus
@@ -128,13 +131,26 @@ class ScreeningSummary(BaseModel):
     consent_at: datetime | None
     questionnaire_completed_at: datetime | None
     created_at: datetime
+    # When the AI draft was scored.
     finalized_at: datetime | None
+    submitted_at: datetime | None
+    approved_at: datetime | None
     # Questionnaire progress: items with a final answer / items shown at this age.
     answered: int
     total: int
-    # Once finalized: the developmental concern score and its class (after the floors).
-    score: int | None
-    risk_class: RiskClass | None
+    # The reviewing doctor's confirmed class, and their name — only once they have signed.
+    confirmed_class: RiskClass | None
+    doctor_name: str | None
+    # Activities the doctor asked to be done again (status `retake_requested`).
+    retake_tasks: list[str]
+
+
+class SubmitScreeningRequest(BaseModel):
+    """`review_consent` is the parent authorising a panel doctor to read this screening's
+    measurements and the draft. It is required, and the server records which consent text was
+    shown."""
+
+    review_consent: bool = False
 
 
 class ScreeningOut(ScreeningSummary):
@@ -148,4 +164,3 @@ class ScreeningOut(ScreeningSummary):
     items: list[ItemOut]
     answers: list[AnswerOut]
     tasks: list[TaskOut]
-    result: RiskResult | None

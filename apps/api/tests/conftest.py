@@ -6,6 +6,10 @@ os.environ["CORS_ORIGINS"] = "http://localhost:3000"
 os.environ["JWT_SECRET"] = "test-secret-not-for-production-use-32b"
 # Beats a developer's .env, so no test ever calls OpenAI; tests mock app.ai.llm instead.
 os.environ["OPENAI_API_KEY"] = ""
+# Same for Banglalink AppLink: an unconfigured client raises instead of sending a charged SMS.
+# Tests that need it mock app.applink.client (see tests/test_applink_client.py).
+os.environ["APPLINK_APPLICATION_ID"] = ""
+os.environ["APPLINK_PASSWORD"] = ""
 os.environ["ENV"] = "development"
 os.environ["PUBLIC_WEB_URL"] = ""
 # The permission matrix logs in hundreds of times from one address; test_rate_limits turns the
@@ -13,6 +17,13 @@ os.environ["PUBLIC_WEB_URL"] = ""
 os.environ["LOGIN_ATTEMPTS_PER_IP"] = "0"
 os.environ["LOGIN_FAILURES_PER_ACCOUNT"] = "0"
 os.environ["SIGNUPS_PER_IP"] = "0"
+# Same for the OTP limits, so a happy-path reset test doesn't depend on them; the tests that
+# cover the caps turn them back on (tests/test_otp_reset.py).
+os.environ["OTP_REQUESTS_PER_IP"] = "0"
+os.environ["OTP_DAILY_CAP_PER_PHONE"] = "0"
+# Beats a developer's .env the way the AppLink credentials above do: the demo path generates
+# codes locally, so leaving it on would make every real-provider test pass without AppLink.
+os.environ["OTP_DEMO_MODE"] = "false"
 
 from collections.abc import Callable, Iterator
 from datetime import date

@@ -68,6 +68,45 @@ def test_production_fails_fast_when_a_required_var_is_missing(
         build_settings(monkeypatch, **{name: value})
 
 
+def test_production_runs_without_applink(monkeypatch: pytest.MonkeyPatch) -> None:
+    """AppLink is optional: the app isn't approved yet and production already runs without it."""
+    settings = build_settings(monkeypatch)
+    assert not settings.applink_configured
+
+
+@pytest.mark.parametrize(
+    "half",
+    [
+        {"APPLINK_APPLICATION_ID": "APP_000375", "APPLINK_PASSWORD": ""},
+        {"APPLINK_APPLICATION_ID": "", "APPLINK_PASSWORD": "secret"},
+    ],
+)
+def test_half_configured_applink_fails_fast(
+    monkeypatch: pytest.MonkeyPatch, half: dict[str, str]
+) -> None:
+    """Half-configured would fail silently on the first SMS, so it fails loudly at startup."""
+    with pytest.raises(ConfigurationError, match="APPLINK"):
+        build_settings(monkeypatch, **half)
+
+
+def test_configured_applink_must_be_https(monkeypatch: pytest.MonkeyPatch) -> None:
+    with pytest.raises(ConfigurationError, match="APPLINK_BASE_URL"):
+        build_settings(
+            monkeypatch,
+            APPLINK_APPLICATION_ID="APP_000375",
+            APPLINK_PASSWORD="secret",
+            APPLINK_BASE_URL="http://api.applink.com.bd",
+        )
+
+
+def test_fully_configured_applink_starts(monkeypatch: pytest.MonkeyPatch) -> None:
+    settings = build_settings(
+        monkeypatch, APPLINK_APPLICATION_ID="APP_000375", APPLINK_PASSWORD="secret"
+    )
+    assert settings.applink_configured
+    assert settings.applink_base_url.startswith("https://")
+
+
 def test_development_needs_none_of_it(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("ENV", "development")
     monkeypatch.setenv("JWT_SECRET", "")
@@ -98,8 +137,23 @@ def test_production_cookies_are_secure_httponly_lax_without_domain(
 def test_client_config_reports_the_public_web_url(
     client: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    assert client.get("/api/v1/client-config").json() == {"public_web_url": None}
-    monkeypatch.setattr(get_settings(), "public_web_url", "https://shohojatri.example.app")
     assert client.get("/api/v1/client-config").json() == {
-        "public_web_url": "https://shohojatri.example.app"
+        "public_web_url": None,
+        "otp_available": False,
+        "sms_available": False,
     }
+    monkeypatch.setattr(get_settings(), "public_web_url", "https://shohojatri.example.app")
+    assert client.get("/api/v1/client-config").json()["public_web_url"] == (
+        "https://shohojatri.example.app"
+    )
+
+
+def test_client_config_reports_whether_sms_is_available(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The login screen uses this to decide between a reset link and the "contact us" text."""
+    settings = get_settings()
+    monkeypatch.setattr(settings, "applink_application_id", "APP_000375")
+    monkeypatch.setattr(settings, "applink_password", "secret")
+    body = client.get("/api/v1/client-config").json()
+    assert body["otp_available"] and body["sms_available"]

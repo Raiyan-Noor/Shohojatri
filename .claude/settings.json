@@ -1,0 +1,34 @@
+{
+  "permissions": {
+    "deny": [
+      "Bash(doctl *delete*)",
+      "Bash(doctl *destroy*)",
+      "Bash(doctl *rm *)",
+      "Bash(ssh *docker volume rm*)",
+      "Bash(ssh *docker volume prune*)",
+      "Bash(ssh *down -v*)",
+      "Bash(ssh *down --volumes*)",
+      "Bash(ssh *prune*--volumes*)",
+      "Bash(ssh *rm -rf*)",
+      "Bash(ssh *rm -fr*)",
+      "Bash(ssh *dropdb*)",
+      "Bash(ssh *DROP DATABASE*)",
+      "Bash(ssh *drop database*)",
+      "Bash(ssh *pg_restore*--clean*)",
+      "PowerShell(doctl *delete*)",
+      "PowerShell(doctl *destroy*)",
+      "PowerShell(doctl *rm *)",
+      "PowerShell(ssh *docker volume rm*)",
+      "PowerShell(ssh *docker volume prune*)",
+      "PowerShell(ssh *down -v*)",
+      "PowerShell(ssh *down --volumes*)",
+      "PowerShell(ssh *prune*--volumes*)",
+      "PowerShell(ssh *rm -rf*)",
+      "PowerShell(ssh *rm -fr*)",
+      "PowerShell(ssh *dropdb*)",
+      "PowerShell(ssh *DROP DATABASE*)",
+      "PowerShell(ssh *drop database*)",
+      "PowerShell(ssh *pg_restore*--clean*)"
+    ]
+  }
+}

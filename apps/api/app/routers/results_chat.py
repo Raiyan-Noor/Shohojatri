@@ -1,4 +1,4 @@
-"""Ask about my results (SCREENING_SPEC §8): a streamed chat about one finalized screening.
+"""Ask about my results (SCREENING_SPEC §8): a streamed chat about one approved screening.
 
 Parent only: it is part of the parent's result screen. One conversation per parent per
 screening, kept so the chat is still there when they come back.
@@ -26,7 +26,7 @@ from app.ai import llm, results_chat
 from app.core.config import get_settings
 from app.core.deps import DbSession
 from app.core.errors import ApiError
-from app.core.screenings import ScreeningWriter, require_finalized
+from app.core.screenings import ScreeningWriter, require_approved
 from app.models import ChatMessage, ChatRole, Conversation, ConversationMode, Screening
 from app.schemas.chat import ChatMessageOut, ResultsChatOut, ResultsChatRequest
 
@@ -43,7 +43,7 @@ SSE_HEADERS = {
 
 @router.get("/screenings/{screening_id}/chat", operation_id="getResultsChat")
 def get_results_chat(writer: ScreeningWriter, db: DbSession) -> ResultsChatOut:
-    require_finalized(writer.screening)
+    require_approved(writer.screening)
     conversation = _conversation(db, writer.screening, writer.access.user.id)
     messages = conversation.messages if conversation else []
     return ResultsChatOut(
@@ -62,7 +62,7 @@ def ask_results_chat(
     body: ResultsChatRequest, writer: ScreeningWriter, db: DbSession
 ) -> StreamingResponse:
     screening, user = writer.screening, writer.access.user
-    require_finalized(screening)
+    require_approved(screening)
     conversation = _conversation(db, screening, user.id)
     past = conversation.messages if conversation else []
     prompt = results_chat.prompt()

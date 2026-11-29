@@ -21,16 +21,14 @@ import { useFormatter, useTranslations } from "next-intl";
 import { useEffect } from "react";
 
 import { QueryView } from "@/components/app/query-view";
-import { FormAlert } from "@/components/auth/auth-screen";
 import { Button, buttonClasses } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { StateView } from "@/components/ui/state-view";
-import { useErrorMessage } from "@/lib/api/error-message";
 import { Link, useRouter } from "@/lib/i18n/navigation";
 import { useDemoMode } from "@/lib/screening/demo";
-import { useFinalizeScreening, useScreening } from "@/lib/screening/queries";
-import { resultPath } from "@/lib/screening/results";
-import { resumePath } from "@/lib/screening/rules";
+import { useScreening } from "@/lib/screening/queries";
+import { submitPath } from "@/lib/screening/results";
+import { isEditable, resumePath } from "@/lib/screening/rules";
 
 import { FlowPage } from "./flow-page";
 
@@ -55,17 +53,16 @@ export function ActivitiesIntro({ screeningId }: { screeningId: number }) {
   const t = useTranslations("screening.activities");
   const tProfiles = useTranslations("demo.profiles");
   const format = useFormatter();
-  const errorMessage = useErrorMessage();
   const query = useScreening(screeningId);
-  const finalize = useFinalizeScreening(screeningId);
   const demo = useDemoMode();
   const router = useRouter();
   const screening = query.data;
   const misplaced =
-    screening && (!screening.questionnaire_completed_at || screening.status === "finalized");
+    screening && (!screening.questionnaire_completed_at || !isEditable(screening.status));
 
   function answersOnly() {
-    finalize.mutate(undefined, { onSuccess: () => router.replace(resultPath(screeningId)) });
+    // Scoring happens at submit now, because that is when a doctor is asked to look.
+    router.replace(submitPath(screeningId));
   }
 
   useEffect(() => {
@@ -82,7 +79,6 @@ export function ActivitiesIntro({ screeningId }: { screeningId: number }) {
           subtitle={t("subtitle")}
           footer={
             <>
-              {finalize.isError && <FormAlert message={errorMessage(finalize.error)} />}
               {demo.enabled ? (
                 <Link
                   href={`/screening/${screeningId}/activities/demo`}
@@ -100,13 +96,7 @@ export function ActivitiesIntro({ screeningId }: { screeningId: number }) {
                   <ArrowRight aria-hidden className="size-5" />
                 </Link>
               )}
-              <Button
-                variant="secondary"
-                block
-                icon={ClipboardCheck}
-                loading={finalize.isPending}
-                onClick={answersOnly}
-              >
+              <Button variant="secondary" block icon={ClipboardCheck} onClick={answersOnly}>
                 {t("answersOnly")}
               </Button>
               <Link href="/home" className={buttonClasses({ variant: "ghost", block: true })}>

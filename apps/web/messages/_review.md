@@ -7,7 +7,7 @@ Strings a native speaker should check for natural, simple spoken register (CLAUD
 - // TODO(bn-review) `errors.method_not_allowed` — "এই কাজটি এখানে করা যায় না।"
 - // TODO(bn-review) `auth.signup.contactVia` — "যা দিয়ে লগ ইন করবেন" (label of the phone/email tabs)
 - // TODO(bn-review) `auth.setPassword.ruleMet` / `ruleNotMet` — "(হয়েছে)" / "(এখনো হয়নি)" (screen-reader only)
-- // TODO(bn-review) `auth.login.forgotHelp` — no self-serve reset in the POC; wording of "contact the team"
+- // TODO(bn-review) `auth.login.forgotHelp` — shown only when SMS codes aren't configured; wording of "contact the team"
 - // TODO(bn-review) `homes.specialist.next` — "আপনার দেখা শিশুদের" for "the children you see" (avoids "রোগী")
 - // TODO(bn-review) `admin.create.specialtyPlaceholder` — "শিশু স্নায়ুবিকাশ" for "child neurodevelopment"
 - // TODO(bn-review) `admin.create.registrationHint` — "সংশ্লিষ্ট পেশাজীবী সংস্থা" for "relevant professional body"
@@ -52,7 +52,7 @@ Strings a native speaker should check for natural, simple spoken register (CLAUD
 - // TODO(bn-review) `activities.point.*` — the live-pointing steps: "খেলনাটা যেন ছবির বাঁ দিকে দেখা যায়, তারপর বাঁ দিকে চাপুন" (long for the camera overlay; check it reads at a glance)
 - // TODO(bn-review) `activities.copy.moves.*` — "হাত উপরে", "হাততালি", "হাত নাড়া", "মাথা ছোঁয়া"; the voice lines "এভাবে করো!" / "এত্ত বড়!" come from the spec
 - // TODO(bn-review) `activities.outcome.*` — "কম পরিষ্কার" for a `low` task and "মাপা যায়নি" for an inconclusive one; check they don't sound like a judgement of the child
-- // TODO(bn-review) `activities.camera.promise.*` and `screening.activities.privacy` — the "picture and sound never leave this device" promise (the design's "ভিডিও শুধু আপনার অনুমতিতে সংরক্ষিত হয়" was replaced, because nothing is ever saved)
+- // TODO(bn-review) `activities.camera.promise.*` and `screening.activities.privacy` — the on-device promise: "ছবি ও শব্দ কখনো এই ডিভাইস ছেড়ে যায় না — শুধু সংখ্যা (মাপজোখ) পাঠানো হয়". Check that "মাপজোখ" reads as *measurements* and not as *marks out of ten*.
 - // TODO(bn-review) `activities.setup.device.*` — "ফোন (হাতে ধরব)" / "ল্যাপটপ বা ট্যাবলেট (টেবিলে রাখব)"
 - // TODO(bn-review) `{name}-কে` / `{name}-এর` after Latin names throughout `activities.*`
 
@@ -90,3 +90,60 @@ Strings a native speaker should check for natural, simple spoken register (CLAUD
 - // TODO(bn-review) `companionChat.suggestions.*` — e.g. "“{goal}” — এই লক্ষ্যে {name} কেমন এগোচ্ছে?", "{name} অস্থির হলে কী করলে শান্ত হয়?"
 - // TODO(bn-review) `companionChat.errors.*` — "আজকের প্রশ্নের সীমা শেষ", "সমস্যাটা আমাদের দিকে"
 - // TODO(bn-review) the model's Bangla replies (`companion_system.md`) need a native speaker's check with a real key (`scripts/try_chat.py`)
+
+### SMS — password reset and campaign messages
+
+Written without a native reviewer; the whole block needs checking for natural spoken register.
+
+- // TODO(bn-review) **All of `auth.forgot.*`** — the reset-by-SMS flow. Especially:
+  - `chargeNote` — "এই এসএমএসের জন্য আপনার অপারেটর প্রায় ২ টাকা কাটতে পারে।" This sentence is the
+    one a parent must understand before they are charged, so it matters most.
+  - `operatorNote` — naming Banglalink as "০১৯ বা ০১৪"; is quoting the prefixes clearer than the
+    operator name for a parent in a district town?
+  - `codeSubtitle` — the masked number reads "{phone} নম্বরে"; check the postposition.
+  - `expiresIn` / `resendIn` — a countdown mid-sentence in Bangla digits.
+- // TODO(bn-review) **All of `settings.messages.*`** — the two consent switches. Especially:
+  - `promotional` / `promotionalHelp` — "অফার ও প্রচার"; is "প্রচার" the right word, or does it
+    read as political campaigning?
+  - `stopNote` — keeps `21213` and `STOP` in Latin on purpose (they are typed into the phone's
+    own SMS app, not into ours), but mentions `বন্ধ` as the Bangla keyword. Check it reads well
+    mixed.
+  - `districtHint` — explains that leaving the district empty still gets nationwide notices.
+- // TODO(bn-review) **All of `admin.campaigns.*`** — admin-facing, so lower priority, but
+  `chargeWarning` and `segmentsWarning` are the two that guard against spending a parent's money.
+- // TODO(bn-review) **All 64 `districts.*` and 8 `divisions.*` names** — standard spellings, but
+  worth one pass: `চাঁপাইনবাবগঞ্জ`, `ঝালকাঠি`, `কক্সবাজার`, `নেত্রকোণা`, `মৌলভীবাজার`,
+  `ব্রাহ্মণবাড়িয়া` are the ones most often written differently.
+- // TODO(bn-review) `errors.otp_*`, `errors.sms_*`, `errors.campaign_*` — one line per failure
+  state, each needs to say what the reader should do next.
+
+## Panel review (R1-R8)
+
+The whole `review.*` namespace is written for a Bangladeshi clinician, not a parent, and none of
+it has been read by one yet.
+
+- // TODO(bn-review) **`review.templates.*` — every one of the twelve clinical narrative
+  templates needs a native-Bangla clinician's review, not a translator's.** They are what a busy
+  doctor will send to a worried parent, often with light editing, so register, hedging and
+  warmth all matter more here than anywhere else in the app. Specifically: whether "বিকাশগত
+  উদ্বেগের মাত্রা" is the phrase a Bangladeshi developmental specialist would actually use;
+  whether "মূল্যায়ন" alone reads as a formal developmental assessment; and whether the closing
+  "এটি রোগনির্ণয় নয়" lands as reassurance rather than as a disclaimer.
+- // TODO(bn-review) `review.verdict.*` — the field labels a doctor writes into, especially
+  "উদ্বেগের মাত্রা" for "level of concern" and "ক্লিনিক্যাল নোট" (loanword kept deliberately).
+- // TODO(bn-review) `signature.title` — "দেখে সই করেছেন" for "reviewed and signed by". It must
+  claim exactly what it is (a named doctor took responsibility) and no more: not "যাচাই করা"
+  ("verified"), which would imply something checkable.
+- // TODO(bn-review) `pending.*` — "ডাক্তারের অপেক্ষায়" and `pending.noSla`. A parent waiting for
+  a result is the most anxious reader in the app; the wording must be honest without alarming.
+- // TODO(bn-review) `screening.consent.points.*` — the four points of `screening-consent-3`.
+  This is the app's central promise, and `onDevice` is the sentence that has to be unambiguous:
+  nothing is recorded, only measurements are sent.
+- // TODO(bn-review) `screening.submit.consentBody` — the sentence a parent reads before agreeing
+  that a panel doctor may read their child's measurements and the app's draft.
+- // TODO(bn-review) `errors.clinician_report_restricted` — error text a parent may hit
+  mid-screening.
+- // TODO(bn-review) `admin.panel.*` — admin-facing, so register matters least, but
+  "প্যানেলে যোগ করুন" should still be checked.
+- // TODO(bn-review) `report.referral.*` — the sheet a parent hands to a doctor. It is read by
+  both, which is the hard part.

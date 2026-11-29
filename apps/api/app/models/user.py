@@ -32,6 +32,9 @@ class User(Base):
     email: Mapped[str | None] = mapped_column(String(254), unique=True)
     # Stored as +8801XXXXXXXXX.
     phone: Mapped[str | None] = mapped_column(String(16), unique=True)
+    # Set when the number passed an SMS code (COMPANION_SPEC §3.1). Only Banglalink numbers can
+    # reach that flow, so NULL says nothing about whether a number is real.
+    phone_verified_at: Mapped[datetime | None] = mapped_column(UtcDateTime)
     password_hash: Mapped[str] = mapped_column(String(255))
     preferred_locale: Mapped[Locale] = mapped_column(
         SAEnum(Locale, native_enum=False, length=2), default=Locale.bn
@@ -45,6 +48,31 @@ class User(Base):
     must_change_password: Mapped[bool] = mapped_column(Boolean, default=False)
     created_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utcnow)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+    # Specialists an admin put on the Shohojatri review panel (SCREENING_SPEC §8). A timestamp
+    # rather than a flag, so there is a record of when; `AuditLog.child_id` is non-nullable, so
+    # a panel change could not be audited there anyway.
+    panel_reviewer_since: Mapped[datetime | None] = mapped_column(UtcDateTime)
+
+    # --- campaign messages (COMPANION_SPEC §17) ---
+    # Optional, and only ever asked for: no district means nationwide campaigns only, never a
+    # district one. A code from app/core/districts.py; the names live in the message catalogue.
+    district: Mapped[str | None] = mapped_column(String(40), index=True)
+    # Consent is kept as timestamps, not flags, so there is a record of when it was given.
+    # NULL means never agreed, which is the default for both channels.
+    sms_informative_opt_in_at: Mapped[datetime | None] = mapped_column(UtcDateTime)
+    sms_promotional_opt_in_at: Mapped[datetime | None] = mapped_column(UtcDateTime)
+    # Set by a STOP text to the shortcode. Overrides both opt-ins while it is set, so a user who
+    # texts STOP is silenced even if a switch is still on in Settings.
+    sms_stopped_at: Mapped[datetime | None] = mapped_column(UtcDateTime)
+
+    @property
+    def is_panel_reviewer(self) -> bool:
+        """Read per request (the user row already is), so de-panelling takes effect at once."""
+        return (
+            self.role == Role.specialist
+            and self.panel_reviewer_since is not None
+            and self.is_active
+        )
 
 
 class RefreshToken(Base):

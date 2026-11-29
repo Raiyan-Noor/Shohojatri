@@ -41,6 +41,38 @@ class Settings(BaseSettings):
     # Per user per Bangladesh day; above it AI features fall back as if unconfigured. 0 = no cap.
     llm_daily_cap: int = 50
 
+    # Banglalink AppLink (all calls go through app/applink/client.py). Empty credentials →
+    # SMS features fall back: password reset by SMS is hidden and campaigns stay in-app only.
+    applink_application_id: str = ""
+    applink_password: str = ""
+    applink_base_url: str = "https://api.applink.com.bd"
+    applink_timeout_seconds: float = 15
+    # Optional: lets Android's SMS Retriever autofill the OTP.
+    applink_application_hash: str = ""
+    # Outbound proxy with a fixed IP, which AppLink's allowlist requires (docs/DEPLOY.md).
+    applink_proxy_url: str = ""
+    # Shared secret in the webhook URLs registered with AppLink; they have no signature.
+    applink_webhook_secret: str = ""
+
+    # OTP password reset. A code costs the subscriber money, so these are deliberately tight.
+    otp_daily_cap_per_phone: int = 3  # per Bangladesh day
+    otp_requests_per_ip: int = 10  # per hour
+    otp_verify_attempts: int = 5  # per challenge
+    # Demo mode: no AppLink call, the code is generated locally and returned to the caller so
+    # the reset journey can be shown without an approved operator allowlist. The screen says so.
+    # Refused under ENV=production by `production_problems`.
+    otp_demo_mode: bool = False
+
+    # Campaign SMS sending (app/routers/campaigns.py).
+    sms_batch_size: int = 20  # recipients per send-batch call
+    sms_per_second: float = 1  # pacing, to stay under AppLink's E1318
+    sms_daily_cap: int = 500  # our own ceiling, hit before AppLink's E1319. 0 = no cap
+
+    # --- panel review (SCREENING_SPEC §8) ---
+    # A claim a reviewer never finishes goes back into the shared queue after this long, so a
+    # doctor who claims a screening and vanishes can't block a parent forever.
+    review_claim_hours: int = 24
+
     # Abuse protection for the public demo (app/core/rate_limit.py). 0 turns a limit off.
     login_attempts_per_ip: int = 30  # per 15 minutes
     login_failures_per_account: int = 10  # per 15 minutes; counts wrong passwords only
@@ -72,6 +104,10 @@ class Settings(BaseSettings):
     def is_production(self) -> bool:
         return self.env == "production"
 
+    @property
+    def applink_configured(self) -> bool:
+        return bool(self.applink_application_id and self.applink_password)
+
     def production_problems(self) -> list[str]:
         """What a production deploy is missing. Empty when everything required is set."""
         problems = []
@@ -85,6 +121,17 @@ class Settings(BaseSettings):
             problems.append("OPENAI_MODEL is required")
         if not self.public_web_url.startswith("https://"):
             problems.append("PUBLIC_WEB_URL must be the https:// address of the web app")
+        # AppLink is optional: the app is not approved yet, and production already runs without
+        # it. But half-configured would fail silently on the first SMS, so it fails loudly here.
+        if bool(self.applink_application_id) != bool(self.applink_password):
+            problems.append(
+                "APPLINK_APPLICATION_ID and APPLINK_PASSWORD must both be set, or both be empty"
+            )
+        if self.applink_configured and not self.applink_base_url.startswith("https://"):
+            problems.append("APPLINK_BASE_URL must be https:// when AppLink is configured")
+        # A locally generated code shown on screen is a demo aid, never a production login path.
+        if self.otp_demo_mode:
+            problems.append("OTP_DEMO_MODE must be off in production")
         return problems
 
 
