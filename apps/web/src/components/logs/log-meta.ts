@@ -12,6 +12,7 @@ import {
   Laugh,
   Meh,
   MessageCircle,
+  MessagesSquare,
   Moon,
   NotebookPen,
   School,
@@ -59,6 +60,8 @@ export const TYPE_ICONS: Record<LogType, LucideIcon> = {
   clinical_note: Stethoscope,
   activity_done: Sparkles,
   check_in: ClipboardList,
+  // A counselling session note the parent added to the timeline (COUNSELLING_SPEC §9).
+  counselling_note: MessagesSquare,
 };
 
 /** What each role may type in, in the order offered (check-ins are written by the app). */

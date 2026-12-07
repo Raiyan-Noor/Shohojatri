@@ -3,20 +3,22 @@
 SCREENING_SPEC §4.1. The browser turns camera and microphone input into numbers; the API
 (`apps/api/app/scoring/`) does all event detection and scoring.
 
-| File          | What it does                                                                                                                                                 |
-| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `features.ts` | Pure maths: head angles, `nose_dx`, iris offsets, `iod`, the pose record, child-face pick, luma, RMS. No imports.                                            |
-| `realtime.ts` | The only live decisions: the name-game "look away" gate and whether Copy me repeats an action.                                                               |
-| `models.ts`   | Lazy MediaPipe loading. GPU delegate with a CPU fallback. Each model is created once per page load.                                                          |
-| `audio.ts`    | AudioWorklet tap: RMS of every 50-ms block, and YAMNet on contiguous 1-s windows.                                                                            |
-| `capture.ts`  | `CaptureSession` (camera + mic, the ~15 fps loop, camera switching) and `TaskRecorder` (one task's frames, markers and audio events in memory until upload). |
-| `cv.test.ts`  | `pnpm test:cv`: Node's test runner on the pure modules.                                                                                                      |
+| File               | What it does                                                                                                                                                                    |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `features.ts`      | Pure maths: head angles, `nose_dx`, iris offsets, `iod`, the pose record, child-face pick, luma, RMS. No imports.                                                               |
+| `realtime.ts`      | The only live decisions: the name-game "look away" gate and whether Copy me repeats an action.                                                                                  |
+| `models.ts`        | Lazy MediaPipe loading. GPU delegate with a CPU fallback. Each model is created once per page load.                                                                             |
+| `audio.ts`         | AudioWorklet tap: RMS of every 50-ms block, and YAMNet on contiguous 1-s windows.                                                                                               |
+| `capture.ts`       | `CaptureSession` (camera + mic, the ~15 fps loop, camera switching) and `TaskRecorder` (one task's frames, markers and audio events in memory until upload).                    |
+| `clip-recorder.ts` | The optional video of one game (SCREENING_SPEC §4.10): the camera drawn onto a 480-px canvas at 15 fps plus the mic, through `MediaRecorder`. Only with the parent's video yes. |
+| `cv.test.ts`       | `pnpm test:cv`: Node's test runner on the pure modules.                                                                                                                         |
 
 ## Privacy
 
 - Frames are read from an in-memory `<video>` and passed straight to MediaPipe.
 - Audio blocks live only in the worklet's buffers and a 1-s window.
-- **One thing leaves the device:** the numeric `TaskUpload` (`frames`, `markers`, `audio_events`, `device`, `quality`). No video or audio is recorded, saved or uploaded — there is no `MediaRecorder` here and no media endpoint on the API (CLAUDE.md rule 3). The reviewing doctor reads the measurements.
+- **What every screening sends:** the numeric `TaskUpload` (`frames`, `markers`, `audio_events`, `device`, `quality`). The reviewing doctor reads the measurements.
+- **Video only with the parent's yes** (CLAUDE.md rule 3, SCREENING_SPEC §4.10). `CaptureSession.startTask({ clip: true })` starts a `ClipRecorder` beside the feature timeline; `finishClip()` returns it, and `endTask()` (a stopped game) throws it away. The clip is uploaded by `lib/screening/clip-uploads.ts` after the game's numbers, straight to the bucket on a presigned URL. Without the yes, no `MediaRecorder` runs.
 - The camera stays on only inside `/screening/[id]/activities/*`. The `CaptureProvider` there stops every track when the parent leaves or reaches "analysing".
 
 ## Models and WASM

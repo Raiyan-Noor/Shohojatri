@@ -1,5 +1,129 @@
 # Changelog
 
+## C1–C5 — Remote counselling sessions (2026-12-07)
+
+A parent books a short call with a doctor on the new **counselling panel**, pays a ৳10
+scheduling charge from their Banglalink balance (or a credit, or nothing), and talks to the
+doctor in the browser. The ৳10 is credited against the doctor's fee, which the parent pays the
+doctor directly. COUNSELLING_SPEC is now `counselling-1.0`.
+
+### Why it is shaped this way
+
+- **The credit, not the charge, follows the booking.** AppLink has no refund call, so the ৳10
+  becomes exactly one credit that is applied (session happened), returned (doctor cancelled or
+  missed, call failed, parent cancelled ≥ 6 h ahead) or kept (late cancel, parent no-show).
+  Nothing ever starts a second debit; a charge that settles after its hold lapsed becomes an
+  available credit.
+- **A counsellor is a reviewer-shaped exception to the grant rule.** No `AccessGrant`, so every
+  `/children/*` route keeps 404-ing for them (now asserted in `test_review_permissions.py`'s
+  negative set). They reach a child only through their own booking, and only see the record if
+  the parent ticked "share a brief" — a snapshot, audit-logged on every read.
+- **Nothing about a call is stored but who joined and when.** Join tokens grant camera and
+  microphone only; the outcome (completed / cut short / no-show) is decided from LiveKit's signed
+  webhooks after the join window closes.
+- **Hidden without LiveKit**, like video without a bucket: a session that can't be joined would
+  only waste the parent's money.
+
+### API
+
+- Models and migration `b7d2c9e41f06`: `users.counsellor_since`, `counsellor_profiles`,
+  `counsellor_availability`, `counsellor_time_off`, `counselling_bookings` (partial unique index
+  on active slots), `booking_credits`, `call_events`, `counselling_notes`; `logs.type` gains
+  `counselling_note`; five `counselling_*` notification kinds.
+- `app/core/slots.py` — pure slot generation in Dhaka time (2 h to 14 days ahead, minus time off
+  and booked sessions). `app/core/counselling.py` — gates, booking, payment order (credit →
+  charge → waived), holds, limits, cancel, the §5 credit table. `app/core/call_outcomes.py` — join
+  window, webhook recording, the §7.4 outcome table, reminders, corrections, problem reports.
+  `app/core/counselling_record.py` — the session brief and the note.
+- `app/calls/client.py` — the only LiveKit code: HS256 join tokens and webhook verification
+  (JWT + body hash) with PyJWT, no SDK.
+- CaaS: the `counselling_booking` product (৳10, not sold on its own) and a per-product
+  `on_charged` hook in `core/caas.py`, so it never imports booking code.
+- Routes: `/counselling/*` (counsellors, slots, terms, bookings, cancel, join, report-problem,
+  correct, brief, note, add-to-timeline, credits, the counsellor's profile / availability /
+  time off), `POST /calls/webhook`, and admin `GET /admin/counselling/counsellors`,
+  `PUT /admin/users/{id}/counsellor`, `GET /admin/counselling/statement`, `GET /admin/payments`
+  (closes COMPANION_SPEC §18.4's "no admin view of charges"),
+  `POST /admin/counselling/credits/{id}/restore`.
+- `python -m app.jobs.settle_sessions` (cron every 5 minutes on the Droplet): lapsed holds,
+  the 1-hour and 15-minute reminders, call outcomes. Also run lazily when bookings are opened.
+- `GET /client-config` adds `counselling_available` and `counselling_region`. `LIVEKIT_URL`,
+  `_API_KEY`, `_API_SECRET` (all or none, `wss://` in production) and `LIVEKIT_REGION`.
+- Seed: `doctor@demo.bd` on the counselling panel (৳500, 20 min, Sun–Thu evenings), a completed
+  session with its note in Rafi's timeline, an upcoming one with the brief shared, and an
+  available credit — through the real charge hook, outcome job and note code.
+
+### Web
+
+- `(counselling)` route group, for parents and counsellors: `/counselling` (the parent's doctors,
+  sessions and credits, or the counsellor's sessions with "collect ৳X"), `/counselling/book/[id]`
+  (time → about + share brief → consent and price → OTP), `/counselling/bookings/[id]` (fee
+  lines, join, cancel with the credit rule spelled out, brief, note, add to timeline, report a
+  problem, the counsellor's corrections), `/counselling/bookings/[id]/call`, and
+  `/counselling/settings` (fee, length, languages, weekly hours, time off). `/admin/counselling`.
+- `lib/calls/`: the call hook (lazy `livekit-client`, audio first, 360p, one layer, adaptive
+  stream, reconnecting state, tap-for-sound on iOS), mic level and speaker test, and in-app
+  browser detection with "Open in Chrome". `lib/counselling/`: hooks and pure rules (tested by
+  `pnpm test:cv`).
+- A "Talk to a doctor" card on the parent's home, a **Sessions** link for counsellors, a
+  **Counselling** link for the admin, bell icons and text for the five new notifications, and
+  the counselling note in the timeline. Every string in both languages; the Bangla is flagged
+  for review in `messages/_review.md`.
+
+### Tests
+
+`test_slots.py` (boundaries, time off over midnight, lengths that don't divide a block, booked
+sessions under an older length), `test_counselling.py` (feature gate, role × route, the panel,
+settings, waived/credit/charge paths, both races, limits, holds and late settlement, at most one
+credit per charge, cancellation rules, statement and restore), `test_calls.py` (token claims and
+expiry, the join window, forged/tampered/stale/replayed webhooks, every row of the outcome table,
+corrections within 24 h, reminders), `test_counselling_record.py` (brief window and audience,
+snapshot, the note never in the record — nor the chat's snapshot — until the parent adds it),
+plus the brief in `test_no_score_leaks.py`, counsellors in the child-route negative set, and the
+seed.
+
+### Not done
+
+The C0 spike and C5 device matrix (no real call has been made on Banglalink 4G), C5's
+Playwright journey (no Playwright in the repo), and C6. OPEN_QUESTIONS #37–#38.
+
+## Videos of the games for the doctor, opt-in (2026-11-30)
+
+- **A parent may now send a short video of each game** so the panel doctor can see what a
+  measurement was taken from (SCREENING_SPEC §4.10, OPEN_QUESTIONS #29). Off unless the parent
+  ticks a separate question on the activities page (`video-consent-1`); unticking deletes every
+  clip already sent. A screening without video is reviewed exactly as before.
+- **Consent `screening-consent-4`**: the third point now says picture and sound leave the phone
+  only if the parent says yes to videos. Version 3 can still be submitted (it gets no video) but
+  cannot say yes to video. CLAUDE.md rule 3 is rewritten to match.
+- **Browser** (`lib/cv/clip-recorder.ts`): one clip per game (not the setup or calibration),
+  drawn from the camera onto a 480-px canvas at 15 fps with the mic track, ~330 kbit/s, ~15 MB a
+  screening; WebM, or MP4 on Safari. MediaPipe keeps the full-size track. Clips upload in the
+  background after each game's measurements (`lib/screening/clip-uploads.ts`); the submit step
+  shows what arrived, retries failures and waits for any still sending.
+- **API**: `PUT /screenings/{id}/video-consent`, `POST /screenings/{id}/tasks/{task}/clip`
+  (presigned PUT with Content-Type and Content-Length signed), `POST
+  /screenings/{id}/clips/{clip}/complete` (HEAD-checked), and `GET /reviews/{id}/clips` for the
+  claiming reviewer only: presigned GETs valid 30 minutes plus the game's markers as chapters.
+  `screening_clips` table and two `screenings` columns (migration `e5b1f08c3a92`).
+- **Storage**: any S3-compatible bucket through `app/storage/client.py`; Cloudflare R2 for the
+  POC (free to 10 GB, no egress fees). Presigning is `app/storage/sigv4.py`, stdlib only and
+  checked against AWS's worked example, instead of adding boto3. Without `S3_*` no video is
+  offered; production refuses a half-configured bucket.
+- **Deletion**: replaying, skipping or retaking a game, unticking video and deleting the
+  screening all delete the clip, object first. `python -m app.jobs.purge_clips` (nightly cron on
+  the Droplet) deletes clips 30 days after signing, abandoned uploads after a day, and anything
+  past 90 days; the bucket's lifecycle rule is the backstop (docs/DEPLOY.md, "Videos").
+- **Doctor's workspace**: "Videos of the games" beside the child's details, with "jump to"
+  buttons for each call, cue and response window. The service worker never caches video.
+- Tests: `test_clips.py` (consent, upload, one clip per game, every deletion path, reviewer-only
+  access, chapters, purge) and `test_storage.py` (the SigV4 vector, signed headers, production
+  config); `GET /reviews/{id}/clips` joined the reviewer permission matrix.
+- 2026-12-07, first run against real R2: `scripts/check_bucket.py` checks a deployment's bucket
+  (signed PUT/HEAD/GET/DELETE and CORS per origin). The storage client now connects over IPv4
+  with one pooled client: where IPv6 is broken, each call had waited ~30 s on dead IPv6
+  addresses. The CORS example allows `http://localhost:3000` so `pnpm dev` can upload.
+
 ## Mobile-balance payments (AppLink CaaS) and AppLink contract fixes (2026-11-29)
 
 - **CaaS charging rails** (COMPANION_SPEC §18), built so the AppLink app can be registered and

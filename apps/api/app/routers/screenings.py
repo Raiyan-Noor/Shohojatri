@@ -13,6 +13,7 @@ from fastapi import APIRouter, Depends, status
 from sqlalchemy import select
 
 from app.ai.answer_mapper import map_other_answer
+from app.core import clips
 from app.core.dates import age_in_months, today_bd
 from app.core.deps import CurrentUser, DbSession
 from app.core.errors import ApiError
@@ -41,6 +42,7 @@ from app.core.screening_results import (
 from app.core.screenings import (
     CONSENT_VERSIONS,
     CURRENT_CONSENT_VERSION,
+    SUBMITTABLE_CONSENT_VERSIONS,
     ScreeningReader,
     ScreeningWriter,
     age_notice,
@@ -153,9 +155,9 @@ def get_pending(reader: ScreeningReader, db: DbSession) -> PendingReportOut:
 @router.delete("/screenings/{screening_id}", operation_id="deleteScreening")
 def delete_screening(writer: ScreeningWriter, db: DbSession) -> OkResponse:
     """The consent promise: the parent can delete a screening at any time, answers and
-    measurements included — even one a doctor is in the middle of reviewing.
-
-    """
+    measurements and videos included — even one a doctor is in the middle of reviewing. The
+    videos leave the bucket first (`clips.delete_clips`)."""
+    clips.delete_clips(db, writer.screening)
     db.delete(writer.screening)
     db.commit()
     return OkResponse()
@@ -276,6 +278,9 @@ def upload_task(
         result = scored.model_dump(mode="json")
 
     row = _task_row(screening, task)
+    # New measurements: a video of the previous attempt would no longer match them. The browser
+    # sends this attempt's video next (§4.10).
+    clips.delete_clips(db, screening, [task])
     row.variant = variant
     row.status = status_value
     row.demo = body.demo
@@ -292,7 +297,7 @@ def upload_task(
         # Sticky: one replayed task makes the whole screening a demo, labelled in every report.
         screening.is_demo = True
     db.commit()
-    return _task_out(row)
+    return _task_out(row, screening)
 
 
 @router.post("/screenings/{screening_id}/tasks/{task}/skip", operation_id="skipScreeningTask")
@@ -302,6 +307,7 @@ def skip_task(task: TaskSlug, writer: ScreeningWriter, db: DbSession) -> TaskOut
     screening = writer.screening
     require_editable(screening)
     row = _task_row(screening, task)
+    clips.delete_clips(db, screening, [task])
     row.variant = None
     row.demo = False
     row.payload_json = None
@@ -314,7 +320,7 @@ def skip_task(task: TaskSlug, writer: ScreeningWriter, db: DbSession) -> TaskOut
         row.result_json = result.model_dump(mode="json")
     row.created_at = utcnow()
     db.commit()
-    return _task_out(row)
+    return _task_out(row, screening)
 
 
 @router.post("/screenings/{screening_id}/submit", operation_id="submitScreeningForReview")
@@ -337,9 +343,13 @@ def submit_screening(
         )
     if not body.review_consent:
         raise ApiError(409, "review_consent_required")
-    if screening.consent_version != CURRENT_CONSENT_VERSION:
+    if screening.consent_version not in SUBMITTABLE_CONSENT_VERSIONS:
         raise ApiError(409, "consent_outdated", detail={"version": CURRENT_CONSENT_VERSION})
 
+    # A video still uploading when the parent pressed Send never reaches the doctor (the web
+    # app waits for uploads first, so this is a closed tab or a lost connection).
+    for clip in [c for c in screening.clips if c.uploaded_at is None]:
+        clips.delete_clip(db, screening, clip)
     now = utcnow()
     result = score_screening(screening, load_config())
     screening.result_json = result.model_dump(mode="json")
@@ -373,6 +383,7 @@ def start_retake(writer: ScreeningWriter, db: DbSession) -> ScreeningOut:
         raise ApiError(409, "retake_not_requested", detail={"status": screening.status.value})
     review = latest_review(screening)
     flagged = set((review.retake_json or {}).get("tasks") or []) if review else set()
+    clips.delete_clips(db, screening, flagged)
     for row in list(screening.tasks):
         if row.task in flagged:
             screening.tasks.remove(row)
@@ -401,7 +412,7 @@ def _task_row(screening: Screening, task: str) -> ScreeningTask:
     return row
 
 
-def _task_out(row: ScreeningTask) -> TaskOut:
+def _task_out(row: ScreeningTask, screening: Screening) -> TaskOut:
     result = row.result_json
     if row.task == CALIBRATION:
         reason = result.get("reason") or ("skipped" if row.payload_json is None else None)
@@ -415,6 +426,7 @@ def _task_out(row: ScreeningTask) -> TaskOut:
             "reason": reason,
             "demo": row.demo,
             "created_at": row.created_at,
+            "clip": row.task in clips.uploaded_tasks(screening),
         }
     )
 
@@ -500,5 +512,7 @@ def _screening_out(screening: Screening, child: Child) -> ScreeningOut:
             for item in items
         ],
         answers=[_answer_out(by_id[a.item_id], a) for a in screening.answers if a.item_id in by_id],
-        tasks=[_task_out(row) for row in screening.tasks],
+        tasks=[_task_out(row, screening) for row in screening.tasks],
+        video_available=clips.video_available(),
+        video_consent=clips.has_video_consent(screening),
     )

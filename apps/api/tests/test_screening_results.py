@@ -150,7 +150,7 @@ def test_submit_needs_the_parents_consent_for_a_doctor_to_look(
     row = db.get(Screening, screening_id)
     db.refresh(row)
     assert row.review_consent_at is not None
-    assert row.review_consent_version == "screening-consent-3"
+    assert row.review_consent_version == "screening-consent-4"
     assert submitted["status"] == "submitted"
 
 

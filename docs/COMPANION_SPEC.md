@@ -473,9 +473,10 @@ POST /auth/password-reset/request|verify|complete                             (�
 
 ## 18. Mobile-balance payments (AppLink CaaS)
 
-**Built so the AppLink app can be provisioned and approved; nothing is for sale yet.** The
-product list (`app/core/caas_products.py`) is empty, so every charge request answers
-`caas_product_unknown` until a product is added there. The screening fee is **not** taken this
+**Built so the AppLink app can be provisioned and approved.** The product list
+(`app/core/caas_products.py`) holds one product: the ৳10 counselling scheduling charge
+(`counselling_booking`, COUNSELLING_SPEC §4), which only a booking can start — it is not listed
+or sold on its own. Any other key answers `caas_product_unknown`. The screening fee is **not** taken this
 way: AppLink's published one-off range is ৳2-৳10 and the screening costs ৳250 (OPEN_QUESTIONS #30).
 
 ### 18.1 What a charge is
@@ -518,9 +519,10 @@ settled row changes nothing.
 
 ### 18.4 What is not built yet
 
-No refund call (AppLink publishes none; refunds go through their support). No admin view of
-charges: until one exists, reconcile `unknown` rows from the database and the notification log.
-No parent UI: it comes with the first product.
+No refund call (AppLink publishes none; refunds go through their support); the counselling
+charge is carried forward as a credit instead (COUNSELLING_SPEC §5). The admin's **Counselling**
+page lists every charge and its state (`GET /admin/payments`), for reconciling `unknown` rows
+with AppLink. The only parent UI is the booking flow's OTP step.
 
 ### 18.5 API
 

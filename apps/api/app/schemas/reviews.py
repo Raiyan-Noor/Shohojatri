@@ -5,6 +5,7 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, Field, StringConstraints
 
+from app.core.clips import ClipTask
 from app.models import Locale, ReviewDecision, Sex
 from app.schemas.reports import ClinicalReportOut, SignedByOut
 from app.scoring.names import RiskClass
@@ -24,6 +25,37 @@ class NextStep(BaseModel):
 
     key: Annotated[str, StringConstraints(max_length=80)] | None = None
     text: StepText | None = None
+
+
+class ClipChapter(BaseModel):
+    """A moment worth jumping to in a game's video: a call, a cue, a response window."""
+
+    # Seconds into the video (the marker's time minus when recording started).
+    at: float
+    type: Literal["prompt", "cue", "response_window", "stimulus", "something_wrong"]
+    trial: int | None = None
+    side: Literal["left", "right"] | None = None
+    action: str | None = None
+    attempt: int | None = None
+
+
+class ReviewClip(BaseModel):
+    task: ClipTask
+    variant: str | None
+    content_type: str
+    duration_ms: int
+    # A presigned GET, valid until `expires_at`. Never stored, never shared.
+    url: str
+    chapters: list[ClipChapter]
+
+
+class ReviewClipsOut(BaseModel):
+    """The games' videos, for the claiming reviewer only (SCREENING_SPEC §4.10, §8). Empty with
+    `video_consent: false` when the parent chose measurements only."""
+
+    video_consent: bool
+    expires_at: datetime | None
+    clips: list[ReviewClip]
 
 
 class QueueItem(BaseModel):

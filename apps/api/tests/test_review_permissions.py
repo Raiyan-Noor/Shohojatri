@@ -91,6 +91,7 @@ REVIEW_ROUTES: list[tuple[str, str]] = [
     ("POST", "{id}/approve"),
     ("POST", "{id}/retake"),
     ("POST", "{id}/release"),
+    ("GET", "{id}/clips"),
 ]
 
 # A panel reviewer who has not claimed this review, and anyone who is not a panel reviewer at
@@ -240,6 +241,38 @@ def test_a_panel_reviewer_cannot_reach_the_child_record(
     # 404 (no relationship) or 405 (the route doesn't take this method) — never 200 or 403,
     # both of which would mean the reviewer is inside the child's record.
     assert response.status_code in {404, 405, 422}, (method, path, response.status_code)
+
+
+@pytest.mark.parametrize(("method", "path"), CHILD_ROUTES)
+def test_a_counsellor_cannot_reach_the_child_record(
+    people: dict[str, User],
+    child: Child,
+    db: Session,
+    make_user: MakeUser,
+    client_for: ClientFor,
+    monkeypatch: pytest.MonkeyPatch,
+    method: str,
+    path: str,
+) -> None:
+    """COUNSELLING_SPEC §6: a booked counsellor — even one shown the session brief — has no
+    `AccessGrant`, so every child route 404s for them exactly as for a panel reviewer."""
+    from app.core.config import get_settings
+    from tests.counselling_flow import LK_KEY, LK_SECRET, LK_URL, booked, make_counsellor
+
+    settings = get_settings()
+    monkeypatch.setattr(settings, "livekit_url", LK_URL)
+    monkeypatch.setattr(settings, "livekit_api_key", LK_KEY)
+    monkeypatch.setattr(settings, "livekit_api_secret", LK_SECRET)
+    counsellor = make_counsellor(db, make_user)
+    booking = booked(client_for("parent@test.bd"), counsellor.id, child.id, share_brief=True)
+    as_counsellor = client_for("counsellor@test.bd")
+    assert (
+        as_counsellor.get(f"/api/v1/counselling/bookings/{booking['id']}/brief").status_code == 200
+    )
+
+    response = as_counsellor.request(method, f"/api/v1/children/{child.id}{path}", json={})
+    assert response.status_code in {404, 405, 422}, (method, path, response.status_code)
+    assert resolve_access(db, counsellor, child.id) is None
 
 
 def test_the_child_never_appears_in_a_reviewers_own_list(

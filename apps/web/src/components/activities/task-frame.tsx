@@ -12,6 +12,7 @@ import {
   Send,
   SkipForward,
 } from "lucide-react";
+import { useQueryClient } from "@tanstack/react-query";
 import { useFormatter, useTranslations } from "next-intl";
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 
@@ -33,9 +34,11 @@ import { stopSpeech } from "@/lib/activities/sound";
 import { Aborted } from "@/lib/activities/timeline";
 import { useErrorMessage } from "@/lib/api/error-message";
 import type { Camera, CaptureSession, TaskRecorder, TaskUpload } from "@/lib/cv/capture";
+import { canRecordClips, type Clip } from "@/lib/cv/clip-recorder";
 import { cx } from "@/lib/cx";
 import { Link, useRouter } from "@/lib/i18n/navigation";
-import { useSkipTask, useUploadTask } from "@/lib/screening/queries";
+import { CLIP_TASKS, type ClipTask, sendClip } from "@/lib/screening/clip-uploads";
+import { screeningKey, useSkipTask, useUploadTask } from "@/lib/screening/queries";
 import { TASK_GAME } from "@/lib/screening/results";
 import type { Screening } from "@/lib/screening/rules";
 
@@ -81,7 +84,8 @@ type TaskFrameProps = {
 /**
  * One activity, as a small state machine: intro → running → uploading → done (or error). Every
  * game can be skipped (excluded from the score, never a concern), stopped and tried again, and
- * shows how it went. Only the recorder's numbers are uploaded.
+ * shows how it went. The recorder's numbers are uploaded first; when the parent said yes to
+ * video (§4.10), the game's clip follows in the background and never holds the parent up.
  */
 export function TaskFrame({
   screening,
@@ -105,7 +109,12 @@ export function TaskFrame({
   const [phase, setPhase] = useState<Phase>({ name: "intro" });
   const [cameraError, setCameraError] = useState(false);
   const controller = useRef<AbortController | null>(null);
+  // The finished game's video, waiting for its measurements to be accepted.
+  const pendingClip = useRef<Clip | null>(null);
+  const queryClient = useQueryClient();
   const task = taskOf(slug);
+  const filmed =
+    screening.video_consent && CLIP_TASKS.includes(task as ClipTask) && canRecordClips();
   const previous = uploadOf(screening, task);
   const next = nextStep(screening, slug);
 
@@ -128,13 +137,22 @@ export function TaskFrame({
       setPhase({ name: "uploading" });
       try {
         const result = await upload.mutateAsync({ task, upload: payload });
+        // The API deletes any older video of this game with the old measurements, so the new
+        // one goes only after the new measurements are in.
+        const clip = pendingClip.current;
+        pendingClip.current = null;
+        if (clip) {
+          sendClip(screening.id, task as ClipTask, clip, () =>
+            queryClient.invalidateQueries({ queryKey: screeningKey(screening.id) }),
+          );
+        }
         return result;
       } catch (error) {
         setPhase({ name: "error", error, upload: payload });
         return null;
       }
     },
-    [task, upload],
+    [task, upload, screening.id, queryClient],
   );
 
   const start = useCallback(async () => {
@@ -157,7 +175,7 @@ export function TaskFrame({
     for (let attempt = 1; ; attempt++) {
       if (current.signal.aborted) return;
       setPhase({ name: "running" });
-      const recorder = session.startTask();
+      const recorder = session.startTask({ clip: filmed });
       let result: RunResult;
       try {
         result = await run({ session, recorder, signal: current.signal });
@@ -167,6 +185,7 @@ export function TaskFrame({
         setPhase({ name: "error", error, upload: null });
         return;
       }
+      pendingClip.current = await session.finishClip();
       session.endTask();
       void session.usePose(false);
       const payload = recorder.upload(session.device(deviceType), result?.variant);
@@ -187,6 +206,7 @@ export function TaskFrame({
     switchCamera,
     camera,
     pose,
+    filmed,
     run,
     deviceType,
     send,

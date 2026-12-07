@@ -24,14 +24,16 @@ import {
 } from "@/lib/reviews/rules";
 import { ageInMonths } from "@/lib/dates";
 
+import { ClipsPanel } from "./clips-panel";
 import { RetakeSheet, SignSheet } from "./sign-sheet";
 import { initialVerdict, VerdictForm, type VerdictState } from "./verdict-form";
 
 /**
  * `/reviews/[id]`: the doctor's workspace (SCREENING_SPEC §8).
  *
- * Two columns from `lg` up — the child's details on the left, the AI draft and the verdict on
- * the right — stacked on a phone. Desktop-first, because doctors review on a laptop.
+ * Two columns from `lg` up — the child's details and the games' videos on the left, the AI
+ * draft and the verdict on the right — stacked on a phone. Desktop-first, because doctors
+ * review on a laptop.
  *
  * The AI-draft panel is **the existing clinician report**, rendered inline: 698 lines of exactly
  * the right content, instead of a second draft view built from scratch.
@@ -68,6 +70,7 @@ function Workspace({ draft }: { draft: ReviewDraft }) {
       <div className="grid items-start gap-6 lg:grid-cols-2">
         <div className="flex flex-col gap-5">
           <ChildFacts draft={draft} />
+          <ClipsPanel reviewId={draft.id} />
           {!decided && (
             <Button
               variant="ghost"

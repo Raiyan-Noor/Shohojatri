@@ -116,6 +116,8 @@ class TaskOut(BaseModel):
     reason: str | None
     demo: bool
     created_at: datetime
+    # A video of this game reached the bucket for the doctor (§4.10).
+    clip: bool = False
 
 
 class ScreeningSummary(BaseModel):
@@ -164,3 +166,37 @@ class ScreeningOut(ScreeningSummary):
     items: list[ItemOut]
     answers: list[AnswerOut]
     tasks: list[TaskOut]
+    # Video for the doctor (§4.10): whether this deployment can store it at all, and whether
+    # the parent said yes for this screening.
+    video_available: bool
+    video_consent: bool
+
+
+class VideoConsentRequest(BaseModel):
+    """The parent's optional yes (or a later no) to short videos of the games for the doctor.
+    Saying no deletes every clip already sent."""
+
+    allow: bool
+    # The version of the question the parent was shown; required to say yes.
+    version: Annotated[str, StringConstraints(max_length=40)] | None = None
+
+
+class ClipUploadRequest(BaseModel):
+    """Announces one game's video. The API answers with a presigned URL for exactly this many
+    bytes of exactly this type."""
+
+    # What MediaRecorder makes: WebM (Chrome, Android, Firefox) or MP4 (Safari). The codecs
+    # parameter is dropped by the browser before it asks.
+    content_type: Literal["video/webm", "video/mp4"]
+    size_bytes: int = Field(gt=0)
+    duration_ms: int = Field(gt=0)
+    # When recording started, ms after the game's feature timeline started.
+    offset_ms: int = Field(ge=0, le=60_000)
+
+
+class ClipUploadOut(BaseModel):
+    clip_id: int
+    upload_url: str
+    # Send these headers, exactly, with the PUT.
+    headers: dict[str, str]
+    expires_in: int

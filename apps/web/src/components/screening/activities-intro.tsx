@@ -31,6 +31,7 @@ import { submitPath } from "@/lib/screening/results";
 import { isEditable, resumePath } from "@/lib/screening/rules";
 
 import { FlowPage } from "./flow-page";
+import { VideoChoice } from "./video-choice";
 
 // SCREENING_SPEC §1 order; durations from the design (Screening Flow 05).
 const GAMES = [
@@ -72,7 +73,7 @@ export function ActivitiesIntro({ screeningId }: { screeningId: number }) {
   if (misplaced) return <StateView kind="loading" />;
   return (
     <QueryView query={query}>
-      {() => (
+      {(data) => (
         <FlowPage
           step="games"
           title={t("title")}
@@ -145,6 +146,8 @@ export function ActivitiesIntro({ screeningId }: { screeningId: number }) {
             <SkipForward aria-hidden className="mt-0.5 size-5 shrink-0" />
             <span>{t("skipNote")}</span>
           </Card>
+          {/* Demo games replay recorded numbers: there is no camera, so nothing to film. */}
+          {!demo.enabled && <VideoChoice screening={data} />}
           {demo.enabled ? (
             <Card tone="warm" className="flex gap-2.5 p-3.5 text-[15px] leading-[1.6] text-text-1">
               <FlaskConical aria-hidden className="mt-0.5 size-5 shrink-0 text-amber-ink" />
@@ -159,7 +162,7 @@ export function ActivitiesIntro({ screeningId }: { screeningId: number }) {
           ) : (
             <Card tone="sky" className="flex gap-2.5 p-3.5 text-[15px] leading-[1.6] text-text-1">
               <ShieldCheck aria-hidden className="mt-0.5 size-5 shrink-0 text-navy" />
-              <span>{t("privacy")}</span>
+              <span>{data.video_consent ? t("privacyVideo") : t("privacy")}</span>
             </Card>
           )}
           <p className="m-0 text-small text-text-2">{t("answersOnlyNote")}</p>

@@ -136,14 +136,50 @@ it has been read by one yet.
   ("verified"), which would imply something checkable.
 - // TODO(bn-review) `pending.*` — "ডাক্তারের অপেক্ষায়" and `pending.noSla`. A parent waiting for
   a result is the most anxious reader in the app; the wording must be honest without alarming.
-- // TODO(bn-review) `screening.consent.points.*` — the four points of `screening-consent-3`.
+- // TODO(bn-review) `screening.consent.points.*` — the four points of `screening-consent-4`.
   This is the app's central promise, and `onDevice` is the sentence that has to be unambiguous:
-  nothing is recorded, only measurements are sent.
+  picture and sound leave the phone **only** if the parent says yes to videos before the games.
+  "ভিডিও পাঠাবেন কি না, আপনিই ঠিক করবেন" must not read as "videos are sent unless you stop it".
 - // TODO(bn-review) `screening.submit.consentBody` — the sentence a parent reads before agreeing
-  that a panel doctor may read their child's measurements and the app's draft.
+  that a panel doctor may read their child's measurements and the app's draft. Also
+  `consentBodyVideo`, its twin for a parent who sent videos.
+
+## Videos for the doctor (2026-11-30)
+
+- // TODO(bn-review) `screening.video.*` — the optional video question (`video-consent-1`). It
+  is a consent text: who sees the videos, how long they are kept, the data they use. The tick
+  must read as an opt-in ("হ্যাঁ, … পাঠান"), and "চাইলে তবেই" as "only if you want", not as a
+  nudge. Check "এমবি" for MB is what a parent would recognise on their data balance.
+- // TODO(bn-review) `screening.submit.videos.*` — upload progress; "পেজটি খোলা রাখুন" in
+  particular.
+- // TODO(bn-review) `review.clips.*` — clinician-facing. "ইঙ্গিত" for the joint-attention "cue"
+  and "ডাক" for a name call are guesses.
 - // TODO(bn-review) `errors.clinician_report_restricted` — error text a parent may hit
   mid-screening.
 - // TODO(bn-review) `admin.panel.*` — admin-facing, so register matters least, but
   "প্যানেলে যোগ করুন" should still be checked.
 - // TODO(bn-review) `report.referral.*` — the sheet a parent hands to a doctor. It is read by
   both, which is the hard part.
+
+## Counselling sessions (2026-12-07)
+
+- // TODO(bn-review) `counselling.booking.forChild`, `briefShared`, `briefNotShared` — added
+  after the browser walkthrough so the parent's session page says which child it's about and
+  whether the record summary went to the doctor. Also `calls.notYet`, which now carries the
+  day ("কল খুলবে বুধ ৯ ডিসে, ৬:৫০ PM-এ।"); `bn-BD` prints AM/PM in Latin letters, as it does
+  across the app.
+- // TODO(bn-review) `counselling.consent.*` and `counselling.book.price*`, `cancelRules` — the
+  consent a parent agrees to before the ৳10 OTP (COUNSELLING_SPEC §8). The money must be
+  unmistakable: ৳10 now, the rest paid to the doctor directly, and when the ৳10 comes back.
+  "পথে এনক্রিপ্ট করা থাকে" for "encrypted in transit" is a guess a parent may not follow.
+- // TODO(bn-review) `counselling.book.shareBrief*` — what the counsellor sees if the parent
+  says yes. "সারাংশ" for "summary/brief" and "রোগনির্ণয়" for "diagnosis" should be checked.
+- // TODO(bn-review) `counselling.states.*`, `counselling.credit.*` — short status words;
+  "অভিভাবক যোগ দেননি" for a no-show must not read as blame.
+- // TODO(bn-review) `calls.*` — the call screen, read on a phone with a weak signal. "দাগটা
+  নড়া উচিত" for the mic level bar, and "MB" left in Latin letters on purpose (it's what a
+  data balance shows).
+- // TODO(bn-review) `counselling.note.*`, `counselling.settings.*` — doctor-facing; register
+  matters less, but "ছুটি" for "time off" may read as only a holiday.
+- // TODO(bn-review) `notifications.kinds.counselling_*` — the cancellation one uses an ICU
+  `select` on who cancelled; both branches need checking.

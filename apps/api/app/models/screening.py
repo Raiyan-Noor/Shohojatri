@@ -74,6 +74,10 @@ class Screening(Base):
     # (CLAUDE.md §2.5).
     review_consent_at: Mapped[datetime | None] = mapped_column(UtcDateTime)
     review_consent_version: Mapped[str | None] = mapped_column(String(40))
+    # The parent's separate, optional yes to short videos of the games for the doctor
+    # (SCREENING_SPEC §4.10). Null = measurements only. Withdrawing deletes every clip.
+    video_consent_version: Mapped[str | None] = mapped_column(String(40))
+    video_consent_at: Mapped[datetime | None] = mapped_column(UtcDateTime)
 
     # ORM cascade, so deleting a screening removes its answers on SQLite too (no FK pragma).
     answers: Mapped[list["ScreeningAnswer"]] = relationship(
@@ -89,6 +93,10 @@ class Screening(Base):
     conversations: Mapped[list["Conversation"]] = relationship(cascade="all, delete-orphan")
     reviews: Mapped[list["ScreeningReview"]] = relationship(
         back_populates="screening", cascade="all, delete-orphan", order_by="ScreeningReview.attempt"
+    )
+    # Rows only: the objects in the bucket are deleted by app/core/clips.py before a row goes.
+    clips: Mapped[list["ScreeningClip"]] = relationship(
+        back_populates="screening", cascade="all, delete-orphan", order_by="ScreeningClip.id"
     )
 
 
@@ -143,6 +151,36 @@ class ScreeningTask(Base):
     created_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utcnow)
 
     screening: Mapped[Screening] = relationship(back_populates="tasks")
+
+
+class ScreeningClip(Base):
+    """A short video of one game, for the panel doctor (SCREENING_SPEC §4.10). The bytes live in
+    the private bucket under `object_key`; this row is what the app knows about them.
+
+    One per game: uploading the game again, skipping it, a retake of it, withdrawing video
+    consent and deleting the screening all delete it, object first."""
+
+    __tablename__ = "screening_clips"
+    __table_args__ = (UniqueConstraint("screening_id", "task"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    screening_id: Mapped[int] = mapped_column(
+        ForeignKey("screenings.id", ondelete="CASCADE"), index=True
+    )
+    task: Mapped[str] = mapped_column(String(24))
+    object_key: Mapped[str] = mapped_column(String(200), unique=True)
+    content_type: Mapped[str] = mapped_column(String(40))
+    size_bytes: Mapped[int] = mapped_column(Integer)
+    duration_ms: Mapped[int] = mapped_column(Integer)
+    # When recording started, in ms after the game's feature timeline started: a marker at
+    # `t` is at `t - offset_ms` in the video.
+    offset_ms: Mapped[int] = mapped_column(Integer)
+    created_at: Mapped[datetime] = mapped_column(UtcDateTime, default=utcnow)
+    # Set once the API has seen the object in the bucket at the promised size. Until then the
+    # doctor is never shown it, and a row left like this for a day is swept.
+    uploaded_at: Mapped[datetime | None] = mapped_column(UtcDateTime)
+
+    screening: Mapped[Screening] = relationship(back_populates="clips")
 
 
 class ReportShare(Base):

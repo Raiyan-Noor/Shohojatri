@@ -35,6 +35,9 @@ class UserOut(BaseModel):
     # Set for a specialist an admin put on the review panel. `homePathFor` then sends them to
     # /reviews rather than /specialist.
     panel_reviewer_since: datetime | None = None
+    # Set for a specialist on the counselling panel (COUNSELLING_SPEC §2): the header then
+    # offers their sessions.
+    counsellor_since: datetime | None = None
 
 
 class SmsPreferencesRequest(BaseModel):

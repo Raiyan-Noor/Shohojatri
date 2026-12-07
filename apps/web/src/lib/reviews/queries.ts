@@ -33,6 +33,21 @@ export function useMyReviews(enabled = true) {
   });
 }
 
+/** The games' videos (§4.10). The URLs expire after half an hour; a player that fails after
+ *  that offers a reload, rather than a timer swapping the source mid-watch. */
+export function useReviewClips(reviewId: number) {
+  return useQuery({
+    queryKey: [...reviewKey(reviewId), "clips"],
+    queryFn: () =>
+      unwrap(
+        api.GET("/api/v1/reviews/{review_id}/clips", { params: { path: { review_id: reviewId } } }),
+      ),
+    staleTime: 20 * 60_000,
+    refetchOnWindowFocus: false,
+    retry: false,
+  });
+}
+
 export function useReview(reviewId: number) {
   return useQuery({
     queryKey: reviewKey(reviewId),

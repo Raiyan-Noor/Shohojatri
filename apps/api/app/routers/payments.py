@@ -50,7 +50,7 @@ def list_products(_user: CurrentUser) -> list[CaasProductOut]:
 )
 def start_charge(body: StartCaasChargeRequest, user: CurrentUser, db: DbSession) -> CaasChargeOut:
     """Texts the parent an OTP for the amount they confirmed. Charges nothing yet."""
-    return _out(caas.start(db, user, body.product, body.amount))
+    return _out(caas.start_standalone(db, user, body.product, body.amount))
 
 
 @router.get("/payments/{charge_id}", operation_id="getCaasCharge")

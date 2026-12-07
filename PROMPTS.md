@@ -279,6 +279,138 @@ submit / pending / retake screens, the referral sheet, the admin panel page, and
 block — none of which are in the design handoff. Add them to docs/OPEN_QUESTIONS.md as design
 gaps rather than inventing a look for them.
 
+### C0-C6. Remote counselling sessions (docs/COUNSELLING_SPEC.md)
+
+C-numbered and placed before B14 for the same reason as R1-R8: B14 forbids behaviour, route and
+API changes, and this adds all three. C0 is decisions and a spike, not code; C1-C5 build the
+feature; C6 is optional and later.
+
+**Status (2026-12-07, docs/CHANGELOG.md):** C1-C5 built. C0's decisions took the
+OPEN_QUESTIONS #31-#36 defaults and the dependencies were approved (PyJWT was already in;
+`livekit-client` added). **Not done:** C0 steps 3-4 (a LiveKit Cloud project, and the
+two-phone call on Banglalink 4G), C3's closing "repeat the spike through the real app", C5's
+Playwright journey (no Playwright in the repo yet) and real-device matrix — OPEN_QUESTIONS #37.
+C6 is still optional.
+
+#### C0. Decide and de-risk (no code)
+
+```
+1. Get answers (or accept the defaults) for OPEN_QUESTIONS #31-#36 and update COUNSELLING_SPEC.
+2. Approve the new dependencies: PyJWT (API) and livekit-client (web; lazy-loaded on the call
+   route only). No LiveKit server SDK: tokens and webhook checks are a few lines of JWT.
+3. Create a LiveKit Cloud project in the region nearest Bangladesh; note the URL, key and secret.
+4. Spike, before anything is built: a 20-minute call between two real phones on Banglalink 4G
+   (one cheap Android, one iPhone) through that project, audio-only and then 360p video. Note
+   audio quality, reconnects after a network switch, and data used. Try opening the link from
+   Messenger. If audio isn't solid, stop and rethink before C3.
+```
+
+#### C1. Counselling panel and availability
+
+```
+Implement COUNSELLING_SPEC §2 and the counsellor half of §10-§11:
+- users.is_counsellor (admin-set; needs specialist + registration number), counsellor_profiles,
+  counsellor_availability, counsellor_time_off; Alembic migration.
+- Admin: PUT /admin/users/{id}/counsellor; the panel list in the admin page.
+- Counsellor: GET|PUT /counselling/me/profile, /me/availability, /me/time-off and a settings
+  screen.
+- Slot generation in Asia/Dhaka from availability minus time off, from now+2h to now+14d,
+  stored and compared in UTC. Pure function, unit-tested (boundaries, time off spanning
+  midnight, session length not dividing the block).
+- LIVEKIT_* settings (all three or none); without them every /counselling route 404s and the UI
+  hides the feature.
+Tests: role × route for every new endpoint; counsellor-only users still 404 on every
+/children/{id} route (add them to test_review_permissions.py's negative set).
+```
+
+#### C2. Booking, the ৳10 charge and credits ★
+
+```
+Implement COUNSELLING_SPEC §3-§5 and §8:
+- counselling_bookings (state machine §3.3, partial unique index on active slots),
+  booking_credits; migration.
+- caas_products: counselling_booking ৳10.00. A per-product "on charged" hook in core/caas.py
+  settle() so caas.py never imports booking code.
+- POST /counselling/bookings: credit → charge → waived (§4.2-§4.3), hold and its extension (§4.4),
+  limits (§3.1), amount_shown consent (caas_amount_changed), consent_at.
+- Cancel (by either side) with the §5 credit rules; late-settling charge → available credit.
+- Parent screens: counsellor list, slot picker, reason, share-brief toggle, consent + price, OTP
+  (reuse the §18 OTP UI pieces), confirmed screen with the fee display, my bookings, credits.
+- Counsellor screens: upcoming bookings with "collect ৳X".
+- Reminders: confirmed booking → schedule items for the parent (1 h and 15 min); in-app
+  notifications to both sides on confirm and cancel. No SMS.
+Tests: every state transition; two parents racing for one slot (one wins, the other gets a
+clean error); a charge produces at most one credit and a credit is applied at most once; hold
+expiry with a charge still submitted, then settling late; waived path for a non-Banglalink
+number and with CaaS off; limits; amount changed between screen and tap.
+```
+
+#### C3. The call ★
+
+```
+Implement COUNSELLING_SPEC §7:
+- app/calls/client.py (the only place that talks to LiveKit): mint join tokens (PyJWT, HS256,
+  room-scoped, publish audio/video only, expiring with the join window); verify webhook JWTs and
+  the body hash.
+- POST /counselling/bookings/{id}/join (owner only, inside the window, 404/403 otherwise).
+- POST /calls/webhook → call_events, idempotent on event id.
+- app/jobs/settle_sessions.py (cron, like purge_clips): the §7.4 outcome table → booking state →
+  credit (§5). report-problem and the counsellor's two corrections.
+- Web, lib/calls/: pre-join (mic/speaker check, camera off by default, data-use line, in-app
+  browser detection with "open in Chrome"), in-call (mute, camera, switch camera, end, quality
+  indicator, reconnecting state), post-call screen. livekit-client lazy-loaded; 360p cap,
+  adaptive stream.
+- Droplet cron entry for settle_sessions; LIVEKIT_* in both .env.example files and DEPLOY.md.
+Tests: token claims and expiry; join outside the window; someone else's booking 404s; forged and
+replayed webhooks; every row of the outcome table; corrections only within 24 hours.
+Then repeat the C0 spike through the real app, phone to laptop.
+```
+
+#### C4. Brief, notes and admin
+
+```
+Implement COUNSELLING_SPEC §6 and §9:
+- GET /counselling/bookings/{id}/brief: snapshot as listed in §6, only with share_brief, only
+  inside the window, audit-logged and shown in the parent's activity feed. Shaped like
+  core/reviews.py: its own dependency, never authorize(), no AccessGrant.
+- Session note: PUT …/note (counsellor, 7-day edit window, signer snapshot); parent's "add to
+  timeline" → a log authored by the counsellor with the parent's chosen visibility, which then
+  reaches the context engine like any log.
+- Admin: monthly statement per counsellor, list of CaaS charges, restore a forfeited credit
+  (audit-logged).
+Tests: brief has no draft score and no data the parent didn't share (add to
+test_no_score_leaks.py); brief 404s outside the window and for other counsellors; the note is
+never in the record until the parent adds it; chat cites it only after.
+```
+
+#### C5. Seed, docs, demo
+
+```
+- Seed: doctor@demo.bd on the counselling panel (fee ৳500, 20 min, weekday evenings); one
+  completed session for Rafi with a note added to the timeline; one upcoming confirmed booking;
+  one available credit.
+- CLAUDE.md: rule 3 (a call the parent joins is the other case where audio/video leaves the
+  device; nothing recorded), the Counsellor row in §3, app/calls/ in §4, LiveKit in §5, the §9
+  checklist line for calls. Spec version → counselling-1.0.
+- DEMO_SCRIPT.md: a 2-minute counselling segment (parent phone books with CaaS off → doctor
+  laptop joins → note → parent adds it to the timeline).
+- OPEN_QUESTIONS: the new screens are design gaps for B14 (booking, pre-join, call, note,
+  counsellor settings, admin statement).
+- Playwright: book → confirm → join page renders (LiveKit mocked).
+- The real device matrix from B15 for calls: cheap Android, iPhone, laptop; Banglalink 4G and
+  home Wi-Fi; Messenger in-app browser.
+- CHANGELOG entry.
+```
+
+#### C6. Self-host LiveKit (optional, after the pilot)
+
+```
+Move calls off LiveKit Cloud to a second Droplet (s-1vcpu-2gb, sgp1) running livekit-server with
+its built-in TURN behind Caddy: TLS on 443 (TURN/TLS for restrictive networks), 7881/tcp,
+7882/udp. Only LIVEKIT_* change; client and tokens stay the same. Update DEPLOY.md and
+OPEN_QUESTIONS #36.
+```
+
 ### B14. Apply the Claude Design UI ★
 
 ```

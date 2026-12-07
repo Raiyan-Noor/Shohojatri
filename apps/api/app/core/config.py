@@ -78,6 +78,34 @@ class Settings(BaseSettings):
     # doctor who claims a screening and vanishes can't block a parent forever.
     review_claim_hours: int = 24
 
+    # --- activity videos (SCREENING_SPEC §4.10) ---
+    # Any S3-compatible bucket; app/storage/client.py is the only caller. All four empty → the
+    # app offers no video and runs on measurements alone. Cloudflare R2 (docs/DEPLOY.md):
+    # endpoint https://<account-id>.r2.cloudflarestorage.com, region "auto".
+    s3_endpoint_url: str = ""
+    s3_bucket: str = ""
+    s3_access_key_id: str = ""
+    s3_secret_access_key: str = ""
+    s3_region: str = "auto"
+    s3_timeout_seconds: float = 15
+    # One clip per game. A 2-minute free play at ~330 kbit/s is ~5 MB; the headroom is for
+    # encoders that overshoot their bitrate.
+    clip_max_bytes: int = 20_000_000
+    clip_max_seconds: int = 200
+    # Clips are deleted this many days after the doctor signs (app/jobs/purge_clips.py). The
+    # bucket's own lifecycle rule (90 days, docs/DEPLOY.md) is the backstop for everything else.
+    clip_retention_days: int = 30
+
+    # --- remote counselling calls (COUNSELLING_SPEC §7) ---
+    # LiveKit (Cloud for the pilot, self-hosted later); app/calls/client.py is the only caller.
+    # All three empty → the whole counselling feature is hidden: a session that can't be
+    # joined would only waste the parent's money.
+    livekit_url: str = ""  # wss://<project>.livekit.cloud
+    livekit_api_key: str = ""
+    livekit_api_secret: str = ""
+    # Where the call's audio and video travel, named on the consent screen (OPEN_QUESTIONS #36).
+    livekit_region: str = ""
+
     # Abuse protection for the public demo (app/core/rate_limit.py). 0 turns a limit off.
     login_attempts_per_ip: int = 30  # per 15 minutes
     login_failures_per_account: int = 10  # per 15 minutes; counts wrong passwords only
@@ -113,6 +141,27 @@ class Settings(BaseSettings):
     def applink_configured(self) -> bool:
         return bool(self.applink_application_id and self.applink_password)
 
+    @property
+    def _storage_fields(self) -> tuple[str, ...]:
+        return (
+            self.s3_endpoint_url,
+            self.s3_bucket,
+            self.s3_access_key_id,
+            self.s3_secret_access_key,
+        )
+
+    @property
+    def storage_configured(self) -> bool:
+        return all(self._storage_fields)
+
+    @property
+    def _livekit_fields(self) -> tuple[str, ...]:
+        return (self.livekit_url, self.livekit_api_key, self.livekit_api_secret)
+
+    @property
+    def livekit_configured(self) -> bool:
+        return all(self._livekit_fields)
+
     def production_problems(self) -> list[str]:
         """What a production deploy is missing. Empty when everything required is set."""
         problems = []
@@ -139,6 +188,22 @@ class Settings(BaseSettings):
             problems.append("APPLINK_CAAS_ENABLED needs APPLINK_APPLICATION_ID and _PASSWORD")
         if self.applink_caas_enabled and not self.applink_webhook_secret:
             problems.append("APPLINK_CAAS_ENABLED needs APPLINK_WEBHOOK_SECRET")
+        # Video is optional, but half-configured would only fail when a parent's upload does.
+        if any(self._storage_fields) and not self.storage_configured:
+            problems.append(
+                "S3_ENDPOINT_URL, S3_BUCKET, S3_ACCESS_KEY_ID and S3_SECRET_ACCESS_KEY must all be"
+                " set, or all be empty"
+            )
+        if self.storage_configured and not self.s3_endpoint_url.startswith("https://"):
+            problems.append("S3_ENDPOINT_URL must be https://")
+        # Calls are optional, but half-configured would only fail when a parent tries to join.
+        if any(self._livekit_fields) and not self.livekit_configured:
+            problems.append(
+                "LIVEKIT_URL, LIVEKIT_API_KEY and LIVEKIT_API_SECRET must all be set, or all be"
+                " empty"
+            )
+        if self.livekit_configured and not self.livekit_url.startswith("wss://"):
+            problems.append("LIVEKIT_URL must be wss://")
         # A locally generated code shown on screen is a demo aid, never a production login path.
         if self.otp_demo_mode:
             problems.append("OTP_DEMO_MODE must be off in production")

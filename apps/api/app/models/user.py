@@ -52,6 +52,9 @@ class User(Base):
     # rather than a flag, so there is a record of when; `AuditLog.child_id` is non-nullable, so
     # a panel change could not be audited there anyway.
     panel_reviewer_since: Mapped[datetime | None] = mapped_column(UtcDateTime)
+    # Specialists an admin put on the counselling panel (COUNSELLING_SPEC §2). Independent of
+    # the review panel, with the same precondition: a registration number.
+    counsellor_since: Mapped[datetime | None] = mapped_column(UtcDateTime)
 
     # --- campaign messages (COMPANION_SPEC §17) ---
     # Optional, and only ever asked for: no district means nationwide campaigns only, never a
@@ -73,6 +76,11 @@ class User(Base):
             and self.panel_reviewer_since is not None
             and self.is_active
         )
+
+    @property
+    def is_counsellor(self) -> bool:
+        """Read per request, so taking someone off the counselling panel works at once."""
+        return self.role == Role.specialist and self.counsellor_since is not None and self.is_active
 
 
 class RefreshToken(Base):

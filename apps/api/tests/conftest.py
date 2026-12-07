@@ -24,6 +24,16 @@ os.environ["OTP_DAILY_CAP_PER_PHONE"] = "0"
 # Beats a developer's .env the way the AppLink credentials above do: the demo path generates
 # codes locally, so leaving it on would make every real-provider test pass without AppLink.
 os.environ["OTP_DEMO_MODE"] = "false"
+# Same for the video bucket: no test ever reaches a real one. tests/test_clips.py swaps in an
+# in-memory fake for app.storage.client.get_store.
+os.environ["S3_ENDPOINT_URL"] = ""
+os.environ["S3_BUCKET"] = ""
+os.environ["S3_ACCESS_KEY_ID"] = ""
+os.environ["S3_SECRET_ACCESS_KEY"] = ""
+# And for calls: counselling is hidden without LiveKit. tests/counselling_flow.py switches it on.
+os.environ["LIVEKIT_URL"] = ""
+os.environ["LIVEKIT_API_KEY"] = ""
+os.environ["LIVEKIT_API_SECRET"] = ""
 
 from collections.abc import Callable, Iterator
 from datetime import date

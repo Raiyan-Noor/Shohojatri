@@ -1,12 +1,13 @@
 // Camera + microphone capture for the activities (SCREENING_SPEC §4.1). Frames are processed
-// in memory at ~15 fps into numeric features; video and audio are never recorded, stored or
-// uploaded. Only a TaskRecorder's numbers leave the device, through the task upload — which is
-// what a panel doctor then reviews (SCREENING_SPEC §8).
+// in memory at ~15 fps into numeric features, and a TaskRecorder's numbers are what the task
+// upload sends. Video leaves the device only when the parent said yes to it for this screening
+// (§4.10): then a ClipRecorder makes one small clip per game, uploaded after the numbers.
 import type { FaceLandmarker, PoseLandmarker } from "@mediapipe/tasks-vision";
 
 import type { components } from "@/lib/api/schema";
 
 import { AudioMeter } from "./audio";
+import { type Clip, ClipRecorder } from "./clip-recorder";
 import {
   boxCentre,
   type FaceBox,
@@ -177,6 +178,7 @@ export class CaptureSession {
   private listeners = new Set<Listener>();
   private changeListeners = new Set<() => void>();
   private recorder: TaskRecorder | null = null;
+  private clip: ClipRecorder | null = null;
   private unsubscribeAudio: (() => void)[] = [];
   private closed = false;
   private loopHandle = 0;
@@ -299,12 +301,27 @@ export class CaptureSession {
     return () => this.changeListeners.delete(listener);
   }
 
-  startTask(): TaskRecorder {
+  /** Starts a game's timeline, and its video when `clip` is on (the parent's yes, §4.10). */
+  startTask({ clip = false }: { clip?: boolean } = {}): TaskRecorder {
+    this.clip?.discard();
     this.recorder = new TaskRecorder();
+    this.clip = clip
+      ? ClipRecorder.start(this.video, this.stream.getAudioTracks(), this.recorder.startedAt)
+      : null;
     return this.recorder;
   }
 
+  /** The game finished: its video, if one was being made. Call before `endTask`. */
+  async finishClip(): Promise<Clip | null> {
+    const clip = this.clip;
+    this.clip = null;
+    return clip ? clip.finish() : null;
+  }
+
+  /** Ends the game's timeline. A video still recording (the game was stopped) is thrown away. */
   endTask() {
+    this.clip?.discard();
+    this.clip = null;
     this.recorder = null;
   }
 
@@ -320,6 +337,8 @@ export class CaptureSession {
 
   close() {
     this.closed = true;
+    this.clip?.discard();
+    this.clip = null;
     cancelAnimationFrame(this.loopHandle);
     this.unsubscribeAudio.forEach((off) => off());
     this.stream.getTracks().forEach((track) => track.stop());

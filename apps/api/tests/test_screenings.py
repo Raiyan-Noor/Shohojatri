@@ -28,7 +28,9 @@ from tests.conftest import MakeChild, MakeUser
 
 SCREENINGS = "/api/v1/screenings"
 # The current consent text: the one that says camera and mic stay on the device.
-CONSENT = "screening-consent-3"
+CONSENT = "screening-consent-4"
+# The no-video text: still enough to submit, never enough to say yes to video (test_clips).
+CONSENT_V3 = "screening-consent-3"
 # Still accepted for *consent*, so a screening already in flight on an old web build
 # doesn't 409 mid-questionnaire — but submitting under it is refused.
 CONSENT_V1 = "screening-consent-1"

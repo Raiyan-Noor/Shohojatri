@@ -31,4 +31,6 @@ def client_config() -> ClientConfig:
         otp_available=configured,
         sms_available=configured,
         caas_available=caas_configured(),
+        counselling_available=settings.livekit_configured,
+        counselling_region=settings.livekit_region or None,
     )

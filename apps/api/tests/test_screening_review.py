@@ -108,7 +108,7 @@ def test_submitting_under_the_old_consent_is_refused(as_parent: TestClient, chil
     )
     assert refused.status_code == 409
     assert refused.json()["error"]["code"] == "consent_outdated"
-    assert refused.json()["error"]["detail"] == {"version": "screening-consent-3"}
+    assert refused.json()["error"]["detail"] == {"version": "screening-consent-4"}
 
 
 def test_submit_snapshots_the_draft_and_notifies_the_panel(

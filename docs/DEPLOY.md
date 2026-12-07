@@ -309,6 +309,124 @@ waiting indefinitely.** After the first deploy:
 `python -m app.seed` already puts `doctor@demo.bd` on the panel, so a demo deploy works out of
 the box.
 
+## Videos (Cloudflare R2)
+
+**Optional.** Without it the app runs exactly as before: no parent is asked about video, and the
+doctor reviews the measurements (SCREENING_SPEC §4.10). With it, a parent may tick "send short
+videos of the games", and the doctor holding the review can watch them.
+
+Why R2: it speaks the S3 API, the first 10 GB a month are free (about 650 screenings at ~15 MB),
+and it never charges for downloads, which is what a doctor watching videos is. Cloudflare asks for
+a card to turn R2 on even on the free tier. DigitalOcean Spaces (from $5/month for 250 GB) or AWS
+S3 work with the same variables if you'd rather not.
+
+1. **Bucket.** Cloudflare dashboard → R2 → Create bucket: `shohojatri-clips`, location
+   Asia-Pacific. Leave **public access off**: every read and write is a presigned URL.
+2. **CORS** (bucket → Settings → CORS policy). The browser PUTs the video straight to the bucket,
+   so the web app's origin must be allowed:
+
+   ```json
+   [
+     {
+       "AllowedOrigins": ["https://shohojatri.vercel.app", "http://localhost:3000"],
+       "AllowedMethods": ["PUT", "GET", "HEAD"],
+       "AllowedHeaders": ["content-type"],
+       "MaxAgeSeconds": 3600
+     }
+   ]
+   ```
+
+   `http://localhost:3000` is there so uploads also work from `pnpm dev`; it grants nothing on
+   its own, since every request still needs a presigned URL from the API. Origins match exactly:
+   `http://127.0.0.1:3000` is a different one.
+3. **Lifecycle** (bucket → Settings → Object lifecycle rules): add "Delete objects 90 days after
+   upload". The app deletes every clip well before that; this rule is the backstop for anything
+   it misses, and is what the spec's 90-day ceiling rests on.
+4. **Token.** R2 → Manage API tokens → Create API token: permission **Object Read & Write**,
+   applied to **this bucket only**. Copy the Access Key ID, the Secret Access Key and the S3
+   endpoint (`https://<account-id>.r2.cloudflarestorage.com`). The secret is shown once.
+5. **Configure the Droplet**:
+
+   ```
+   sh deploy/droplet/set-env.sh S3_ENDPOINT_URL https://<account-id>.r2.cloudflarestorage.com
+   sh deploy/droplet/set-env.sh S3_BUCKET shohojatri-clips
+   sh deploy/droplet/set-env.sh S3_ACCESS_KEY_ID
+   sh deploy/droplet/set-env.sh S3_SECRET_ACCESS_KEY     # asks without showing it
+   ```
+
+   All four or none: set only some and the API refuses to start.
+6. **Nightly purge.** `setup.sh` installs it. On a Droplet set up before videos existed, add it
+   once as root:
+
+   ```
+   echo '0 22 * * * deploy docker compose -f /home/deploy/shohojatri/deploy/droplet/compose.yml exec -T api python -m app.jobs.purge_clips >> /home/deploy/purge-clips.log 2>&1' > /etc/cron.d/shohojatri-purge-clips
+   ```
+
+7. **Check the bucket** from the API, which also checks the signing and CORS:
+
+   ```
+   cd apps/api && uv run python -m scripts.check_bucket http://localhost:3000 https://shohojatri.vercel.app
+   # on the Droplet:
+   docker compose -f deploy/droplet/compose.yml exec -T api python -m scripts.check_bucket https://shohojatri.vercel.app
+   ```
+
+   It writes, reads and deletes one tiny object under `healthcheck/`, then asks the bucket
+   whether each origin may upload. Every line should say `ok`.
+8. **Check it** on a real phone (a laptop camera works too): as the parent, start a screening,
+   tick the video question on the activities page, play the name game, and send. As
+   `doctor@demo.bd`, claim it: "Videos of the games" should play, and "Call 1" should jump to the
+   first call. In R2 the object sits under `screenings/<id>/`. If the upload fails, the browser
+   console shows the bucket's answer: a CORS error means step 2, a 403 means the token or the
+   clock.
+
+## Counselling calls (LiveKit)
+
+**Optional.** Without it the whole counselling feature is hidden — no "Talk to a doctor" card, no
+booking, every `/counselling` route 404s (COUNSELLING_SPEC §7.1). With it, parents book a short
+call with a doctor on the counselling panel and talk in the browser.
+
+The pilot uses **LiveKit Cloud** (its free tier covers a pilot's minutes). Moving to a server on
+our own Droplet later (PROMPTS.md C6) changes only these variables.
+
+1. **Project.** cloud.livekit.io → New project. Pick the region nearest Bangladesh (Singapore or
+   India). Settings → Keys → create a key: note the **URL** (`wss://<project>.livekit.cloud`),
+   the **API key** and the **API secret** (shown once).
+2. **Webhook.** Settings → Webhooks → add `https://<API origin>/api/v1/calls/webhook`, signed with
+   the same key. This is how the app learns who joined and when; without it every session is
+   decided as "doctor didn't join" and every ৳10 goes back as a credit.
+3. **Configure the Droplet**:
+
+   ```
+   sh deploy/droplet/set-env.sh LIVEKIT_URL wss://<project>.livekit.cloud
+   sh deploy/droplet/set-env.sh LIVEKIT_API_KEY
+   sh deploy/droplet/set-env.sh LIVEKIT_API_SECRET     # asks without showing it
+   sh deploy/droplet/set-env.sh LIVEKIT_REGION Singapore
+   ```
+
+   All three of URL, key and secret, or none: set only some and the API refuses to start.
+   `LIVEKIT_REGION` is just the words the parent's consent screen uses for where the call goes.
+4. **Every-5-minutes job.** `setup.sh` installs it. On a Droplet set up before counselling
+   existed, add it once as root:
+
+   ```
+   echo '*/5 * * * * deploy docker compose -f /home/deploy/shohojatri/deploy/droplet/compose.yml exec -T api python -m app.jobs.settle_sessions >> /home/deploy/settle-sessions.log 2>&1' > /etc/cron.d/shohojatri-settle-sessions
+   ```
+
+   It releases payment holds that lapsed, sends the 1-hour and 15-minute reminders, and decides
+   each finished call's outcome. Opening the bookings list also does this, so nothing is stuck if
+   cron misses a run — but reminders only go out from the job.
+5. **Put a doctor on the panel**: as admin, **Counselling** → switch them on with a fee. They set
+   their own hours under **Sessions → Hours and fee**.
+6. **Check it**, phone to laptop: as the parent book a session at least 2 hours ahead (with CaaS
+   off it is free, or paid by a seeded credit), come back 10 minutes before, **Join the call**;
+   as the doctor, join from **Sessions**. Then check the LiveKit dashboard's webhook log shows
+   `participant_joined` delivered with 200, and after the window closes (end + 15 minutes) the
+   session reads **Done**.
+
+**Phones:** Facebook and Messenger's in-app browsers often block the microphone; the pre-join
+screen detects them and offers Chrome. Test on a cheap Android and an iPhone on Banglalink 4G
+before the pilot (PROMPTS.md C0 step 4 and C5's device matrix) — that has not been done yet.
+
 ## SMS and OTP (Banglalink AppLink)
 
 **Nothing here is needed for the demo.** Leave `APPLINK_APPLICATION_ID` and `APPLINK_PASSWORD`

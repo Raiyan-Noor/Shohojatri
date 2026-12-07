@@ -112,6 +112,7 @@ AppLink only accepts calls from provisioned IPs (`statusCode E1303`), but Render
 ### 22. The parent pays for the OTP, and we don't know if it recurs
 AppLink's OTP runs on its DCB/Subscription mechanism with **Charged Party: subscriber** (~2 BDT per code), and `/otp/verify` returns `subscriptionStatus: "REGISTERED"`. Whether that is a one-off charge or the start of a **recurring** subscription charge is not established by the documentation. Our users are parents of young autistic children in Bangladesh, often low-income.
 **Default:** reset-only (never signup verification or login 2FA), an explicit charge note on screen before a code is sent, and **no real OTP sent to any parent until the charge model is confirmed** — the first live test goes to a team SIM and the bill on that SIM is checked. The question for the team: can the app be re-registered with the *application* as charged party, so Shohojatri pays? If it recurs and cannot be changed, this flow should not ship. `POST /sms/subscription-notifications` records the subscription signal, which is how we will find out empirically. · SMS/OTP work
+**Measured 2026-11-30** (team SIM, whitelisted, Limited Production): one reset code cost the subscriber **৳2**. With a zero balance AppLink still answered `S1000` to `/otp/request` but no SMS arrived until the SIM was recharged: the parent sees nothing and is told nothing. The SMS text is AppLink's template, not ours ("আপনার ShohoBD এর জন্য পিন হলো: : <code>", the portal app name). **Still open:** whether a monthly charge follows — watch that SIM's balance and `applink_events` for a subscription notification over the next cycle.
 
 ### 23. Who pays for a campaign SMS
 Unverified, and separate from #22. MT SMS (`/sms/send`) may bill the application or the subscriber on this app registration; the registration we hold forced "Charged Party: subscriber" for the Subscription service.
@@ -172,23 +173,37 @@ provider, which brings its own registration and legal questions.
 a report contacts the clinician or the Shohojatri team. Revisit before anything that depends on a
 report being accepted by a third party. · post-pitch
 
-### 29. Recording the activities is deferred
-Short clips of each camera activity, uploaded for the reviewing doctor to watch, were built during
-R1–R8 and **cut before any real use** — so CLAUDE.md rule 3 is true again: nothing but numeric
-features leaves the device. The cost is real: the doctor signing the report never sees the child
-(SCREENING_SPEC §11), so a measurement that is wrong for a reason only a human eye would catch
-reaches them as a plausible number.
+### 29. Videos of the games: built, opt-in — what is still open
+Short clips of each game for the reviewing doctor were built during R1–R8, cut, and **built again
+on 2026-11-30 as an opt-in** (SCREENING_SPEC §4.10): off unless the parent ticks a separate
+question before the games, one ~2.5 MB/minute clip per game uploaded straight to a private
+Cloudflare R2 bucket on presigned URLs, playable only by the doctor holding the claim, deleted 30
+days after signing and never kept past 90. Consent went to `screening-consent-4` and
+`video-consent-1`; CLAUDE.md rule 3 now reads "only with the parent's separate, explicit yes".
 
-Bringing it back is not just un-deleting code. It needs: a new consent version and a new promise
-to the parent (version 2 is retired and must not be reused); somewhere for bytes to live, which
-the free 1 GB Postgres is not — ~2.4 MB per 60-second activity, roughly forty screenings per
-gigabyte, so paid storage or R2 from day one; retention windows and a purge that runs, which on a
-free tier means lazy sweeps rather than cron; and a device matrix, because iOS Safari before 17
-has no `MediaRecorder` at all and that is a meaningful share of phones in Bangladesh.
+What changed since the first cut: storage is no longer the free 1 GB Postgres — R2 gives 10 GB
+free with no egress fees (~650 screenings) — and the purge runs from cron on the Droplet rather
+than as a lazy sweep, with the bucket's lifecycle rule as the backstop.
 
-**Default:** measurements only. Revisit with a clinician — the question to settle first is whether
-a doctor should sign an opinion without video at all (#26), not how to store the files.
-· post-pitch
+**Still open:**
+- **Clinical:** the question to settle first is still #26 — whether a doctor should sign an
+  opinion on clips filmed by a parent, or on no video at all. Clips make the doctor's view better,
+  not a consultation.
+- **Where the bytes live.** R2 stores in Cloudflare's own region choice unless a jurisdiction is
+  set on the bucket; children's video is the most sensitive data the app holds. Whether
+  Bangladeshi rules (or a partner hospital) require it to stay in-country is not established.
+  **Default:** a private R2 bucket with no public access, 90-day lifecycle; revisit before any
+  pilot.
+- **Device matrix.** Recording needs `MediaRecorder` and canvas capture. Older iPhones and some
+  in-app browsers lack them and fall back to measurements only, with a note. Not yet tested on a
+  real low-end Android: if encoding a 480 px canvas alongside MediaPipe drops the feature frame
+  rate, the clip is costing accuracy and should get smaller.
+- **Mobile data.** ~15 MB per screening is paid for by the parent. The question says so; whether
+  it should also offer "send on Wi-Fi later" is a product decision.
+- **A clip uploaded after its game was replayed.** If a parent replays a game while the previous
+  clip's PUT is still in flight, that PUT can land after the API deleted its row, leaving an
+  object nothing points to. It is never shown to anyone and the bucket's 90-day rule removes it.
+  · post-pitch
 
 ---
 
@@ -219,8 +234,8 @@ a doctor should sign an opinion without video at all (#26), not how to store the
   job, sealed per-doctor keys, canonical payloads, a public verify page) and then **removed
   before any real use**, because each put a promise on a parent's screen that the POC could not
   honestly keep: video needed storage and a retention policy the free tier cannot provide, and
-  server-held keys made "verified" mean less than it sounded. The trims are #28 and #29; the
-  code is in the history if it is ever wanted back.
+  server-held keys made "verified" mean less than it sounded. The trims are #28 and #29. Video
+  was rebuilt on 2026-11-30 as an opt-in with real storage and a nightly purge (#29).
 - B4: frequency items show the spec's four cards (§3.1: "Rarely or never" is one card). The design's question frame (04a) splits it into "খুব কম" and "কখনো না"; the spec wins.
 
 ### 30. What, if anything, to sell by mobile balance
@@ -233,5 +248,75 @@ Nagad or SSLCommerz) instead. Still unconfirmed, and needed before any real char
 subscriber daily or monthly limit, whether postpaid numbers can be charged, how a refund is made
 (there is no published refund API), settlement timing, and the maximum `externalTrxId` length
 (we send 22 digits). Our users are often low-income parents (#22).
-**Default:** the product list stays empty and `APPLINK_CAAS_ENABLED=false` until a product, its
-price and its refund path are decided. · payments
+**Default:** `APPLINK_CAAS_ENABLED=false` until real charging is approved. The one product
+defined is the ৳10 counselling booking charge (COUNSELLING_SPEC §4), which sits inside the
+published range and needs no refund API because it is carried forward as a credit. · payments
+
+### 31. Who covers the gap between the ৳10 credited and what we receive
+A counselling booking's ৳10 scheduling charge is credited against the doctor's fee
+(COUNSELLING_SPEC §5), so the parent pays the doctor ৳10 less. But after regulatory taxes and the
+40% revenue share (#30), Shohojatri receives roughly ৳3-4 of that ৳10. Someone absorbs ৳6-7 per
+completed session: Shohojatri (remits ৳10 to the doctor), the doctor (accepts ৳10 less), or the
+fee (set ৳10 higher).
+**Default:** the app records each applied credit and the admin statement lists them per doctor
+per month; who pays whom is settled outside the app until this is decided. · C2, C4
+
+### 32. How the doctor's fee is paid
+CaaS cannot take more than ৳10 in one charge, so the fee needs another route: directly to the
+doctor (cash, the doctor's own bKash), or through the app with a gateway (bKash, Nagad,
+SSLCommerz — which the ৳250 screening fee needs anyway, #30).
+**Default:** paid directly to the doctor. The app shows the fee, the ৳10 already paid and what
+is left, and records nothing about the fee being paid. · C2
+
+### 33. Parents who cannot pay by mobile balance
+CaaS reaches only Banglalink numbers (019/014). Parents on other operators either book free, pay
+another way, or cannot book. Charging only some parents is uneven; refusing the rest is worse.
+**Default:** their booking is free (`payment = waived`), limited to one upcoming booking at a time
+instead of three. Revisit when a gateway exists (#32). · C2
+
+### 34. Cancellation, no-show and credit expiry
+There is no refund API (#30), so the ৳10 can only be carried forward or kept.
+**Default:** COUNSELLING_SPEC §5 — credit returned when the doctor cancels or misses, the call
+fails, or the parent cancels 6 hours or more before; forfeited when the parent cancels later or
+does not join; credits do not expire during the pilot; an admin can return a forfeited credit.
+The 6-hour line and any expiry need a product decision before real money. · C2
+
+### 35. Who may counsel, and under what rules
+Remote consultation with a child's parent is telemedicine. Whether DGHS telemedicine guidance
+applies, what it requires (consent wording, records to keep, prescribing limits), and whether
+"counsellor" includes clinical psychologists and therapists or only BMDC-registered doctors are
+not established.
+**Default:** only admin-onboarded specialists with a registration number, on a separate
+counselling panel; no prescribing; nothing recorded. Put to a clinician before the pilot. ·
+post-pitch
+
+### 36. A third party carries the call
+With LiveKit Cloud, a child's parent's (and sometimes the child's) audio and video pass through
+LiveKit's servers, encrypted in transit and not stored. That is a processor of health
+conversations outside Bangladesh.
+**Default:** LiveKit Cloud for the pilot, in the nearest region, named on the consent screen, no
+recording or egress granted; self-host on our own Droplet (phase C6) before scaling past the
+pilot. · C3, C6
+*C3:* built that way. The region is `LIVEKIT_REGION`, which the consent screen names; tokens grant
+only `camera` and `microphone`, no data channel, no recording.
+
+### 37. Counselling: what has not been tried on real phones
+C0's spike — a 20-minute call between a cheap Android and an iPhone on Banglalink 4G, audio and
+then 360p video, a network switch mid-call, and the link opened from Messenger — has not been
+run, and neither has C5's device matrix. The code follows the plan (audio first, 360p cap, one
+video layer, adaptive stream, a reconnecting state, in-app browser detection), but none of it is
+measured. The data-use line on the pre-join screen (≈10 MB audio, 100–150 MB video per 20
+minutes) is the spec's estimate, not a measurement.
+**Default:** run the spike against the real app before any pilot call; if audio isn't solid on
+Banglalink 4G, stop and rethink before inviting parents. Correct the data-use figures from it. ·
+C0, C5, pilot
+
+### 38. Counselling screens are design gaps for B14
+None of the counselling screens are in the design handoff: the parent's "Talk to a doctor" card
+and list, the booking steps (time, about, consent and price, OTP), the session page (fee lines,
+join card, note, add to timeline, report a problem), the pre-join, call and after-call screens,
+the counsellor's sessions list and "Hours and fee" settings, the session-brief sheet, and the
+admin Counselling page (panel, monthly statement, charges).
+**Default:** they are built from the existing primitives and tokens. Ask Claude Design for them
+before B14 rather than inventing a look then; B14 must keep their routes and API as they are. ·
+B14

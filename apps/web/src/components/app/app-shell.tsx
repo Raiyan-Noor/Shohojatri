@@ -1,6 +1,6 @@
 "use client";
 
-import { ClipboardList, LogOut, Settings, Users } from "lucide-react";
+import { ClipboardList, LogOut, MessagesSquare, Settings, Users } from "lucide-react";
 import Image from "next/image";
 import { useLocale, useTranslations } from "next-intl";
 import type { ReactNode } from "react";
@@ -9,6 +9,7 @@ import { NotificationBell } from "@/components/notifications/notification-bell";
 import { Button } from "@/components/ui/button";
 import { LanguageToggle } from "@/components/ui/language-toggle";
 import { homePathFor, isPanelReviewer, useLogout, useMe } from "@/lib/auth/session";
+import { useCounsellingAvailable } from "@/lib/counselling/queries";
 import { useReviewQueue } from "@/lib/reviews/queries";
 import { cx } from "@/lib/cx";
 import { Link } from "@/lib/i18n/navigation";
@@ -54,6 +55,21 @@ function ChildrenLink() {
   );
 }
 
+/** A counsellor's way to their sessions (COUNSELLING_SPEC §2), while calls are switched on. */
+function SessionsLink() {
+  const t = useTranslations("counselling");
+  if (!useCounsellingAvailable()) return null;
+  return (
+    <Link
+      href="/counselling"
+      className="inline-flex min-h-12 shrink-0 items-center gap-1.5 rounded-pill px-3 font-semibold text-navy hover:bg-navy-50"
+    >
+      <MessagesSquare aria-hidden className="size-5" />
+      <span className="max-sm:sr-only">{t("nav")}</span>
+    </Link>
+  );
+}
+
 /** Header + content column for logged-in pages. Final shells (BottomNav/Sidebar) come in B14. */
 export function AppShell({ wide = false, children }: { wide?: boolean; children: ReactNode }) {
   const t = useTranslations("common");
@@ -82,6 +98,7 @@ export function AppShell({ wide = false, children }: { wide?: boolean; children:
               <ChildrenLink />
             </>
           )}
+          {me?.role === "specialist" && me.counsellor_since && <SessionsLink />}
           {/* Admins never deal with children, so they get no notifications. */}
           {me && me.role !== "admin" && <NotificationBell />}
           {me?.role === "parent" && (

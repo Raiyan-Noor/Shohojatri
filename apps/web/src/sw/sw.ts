@@ -33,6 +33,13 @@ const serwist = new Serwist({
       matcher: ({ sameOrigin, url }) => sameOrigin && url.pathname.startsWith("/api/"),
       handler: new NetworkOnly(),
     },
+    // The games' videos (SCREENING_SPEC §4.10) come from the private bucket on presigned URLs.
+    // Never cached on the doctor's device, and range requests must reach the bucket untouched;
+    // the defaults would otherwise put them in the cross-origin cache.
+    {
+      matcher: ({ request }) => request.destination === "video",
+      handler: new NetworkOnly(),
+    },
     {
       matcher: ({ sameOrigin, url }) => sameOrigin && url.pathname.startsWith("/models/"),
       handler: new CacheFirst({

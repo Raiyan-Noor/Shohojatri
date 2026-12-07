@@ -15,6 +15,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
 from app.ai import results_chat
+from app.core.config import get_settings
 from app.models import Child, Role, Screening, User
 from tests.conftest import MakeChild, MakeUser
 from tests.review_flow import review_and_sign, submit
@@ -179,3 +180,34 @@ def test_the_clinical_report_does_carry_the_score(
     report = client_for("careteam@test.bd").get(f"{SCREENINGS}/{approved}/clinical-report").json()
     assert report["result"]["score"] == ai_score(db, approved)
     assert offending_keys(report), "the clinician report is supposed to carry the draft"
+
+
+def test_the_counselling_brief_carries_no_score(
+    approved: int,
+    as_parent: TestClient,
+    child: Child,
+    db: Session,
+    make_user: MakeUser,
+    client_for: ClientFor,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A counsellor is not a panel reviewer: what the parent shares with them is the signed
+    result, never the draft (COUNSELLING_SPEC §6)."""
+    from tests.counselling_flow import LK_KEY, LK_SECRET, LK_URL, booked, make_counsellor
+
+    settings = get_settings()
+    monkeypatch.setattr(settings, "livekit_url", LK_URL)
+    monkeypatch.setattr(settings, "livekit_api_key", LK_KEY)
+    monkeypatch.setattr(settings, "livekit_api_secret", LK_SECRET)
+    counsellor = make_counsellor(db, make_user)
+    booking = booked(as_parent, counsellor.id, child.id, share_brief=True)
+    as_counsellor = client_for("counsellor@test.bd")
+
+    brief = as_counsellor.get(f"/api/v1/counselling/bookings/{booking['id']}/brief").json()
+    assert_clean("GET /counselling/bookings/{id}/brief", brief, ai_score(db, approved))
+    # It must still be useful: the doctor's class and words are there.
+    assert brief["screening"]["confirmed_class"] == "elevated"
+    assert brief["screening"]["narrative"]
+    for viewer in (as_parent, as_counsellor):
+        listed = viewer.get(f"/api/v1/counselling/bookings/{booking['id']}").json()
+        assert_clean("GET /counselling/bookings/{id}", listed, ai_score(db, approved))

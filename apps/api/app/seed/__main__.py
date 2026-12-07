@@ -8,6 +8,7 @@ import logging
 from app.core.db import SessionLocal
 from app.seed.children import seed_children
 from app.seed.companion import seed_companion
+from app.seed.counselling import seed_counselling
 from app.seed.screenings import seed_screenings
 from app.seed.users import seed_users
 
@@ -21,6 +22,7 @@ def main() -> None:
         logger.info("Demo children created: %d", seed_children(db))
         logger.info("Demo screenings created: %d", seed_screenings(db))
         logger.info("Demo timeline entries created: %d", seed_companion(db))
+        logger.info("Demo counselling sessions created: %d", seed_counselling(db))
 
 
 if __name__ == "__main__":

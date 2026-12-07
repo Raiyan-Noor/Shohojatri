@@ -1,3 +1,4 @@
+import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
@@ -111,3 +112,63 @@ def test_rafis_companion_record(db: Session, client: TestClient) -> None:
     # The doctor's clinical notes stay out of the teacher's timeline.
     assert 0 < len(teacher_view["items"]) < created
     assert all(item["visibility"] == "care_team" for item in teacher_view["items"])
+
+
+def test_the_counselling_demo(
+    db: Session, client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """COUNSELLING_SPEC, PROMPTS.md C5: the doctor on the panel, a completed session whose note
+    is in Rafi's timeline, an upcoming one with the brief shared, and a ৳10 credit to book
+    with — all made by the real booking, charge, outcome and note code."""
+    from app.core.config import get_settings
+    from app.seed.companion import seed_companion
+    from app.seed.counselling import seed_counselling
+    from app.seed.screenings import seed_screenings
+    from tests.counselling_flow import LK_KEY, LK_SECRET, LK_URL
+
+    settings = get_settings()
+    monkeypatch.setattr(settings, "livekit_url", LK_URL)
+    monkeypatch.setattr(settings, "livekit_api_key", LK_KEY)
+    monkeypatch.setattr(settings, "livekit_api_secret", LK_SECRET)
+    seed_users(db)
+    seed_children(db)
+    seed_screenings(db)
+    seed_companion(db)
+    assert seed_counselling(db) == 3
+    assert seed_counselling(db) == 0
+
+    def login_as(email: str) -> None:
+        client.post("/api/v1/auth/login", json={"identifier": email, "password": DEMO_PASSWORD})
+
+    login_as("parent@demo.bd")
+    bookings = client.get("/api/v1/counselling/bookings").json()
+    assert sorted(b["state"] for b in bookings) == [
+        "cancelled_by_parent",
+        "completed",
+        "confirmed",
+    ]
+    completed = next(b for b in bookings if b["state"] == "completed")
+    assert completed["credit_state"] == "applied"
+    assert completed["fee"] == {"fee_bdt": 500, "paid_at_booking": 10, "left_to_pay": 490}
+    assert completed["note"]["timeline_log_id"] is not None
+    assert [c["state"] for c in client.get("/api/v1/counselling/credits").json()].count(
+        "available"
+    ) == 1
+    [doctor] = client.get("/api/v1/counselling/counsellors").json()
+    assert doctor["fee_bdt"] == 500 and doctor["next_slots"]
+    rafi = db.scalar(select(Child).where(Child.code == RAFI_CODE))
+    assert rafi is not None
+    logs = client.get(f"/api/v1/children/{rafi.id}/logs", params={"type": "counselling_note"})
+    assert len(logs.json()["items"]) == 1
+
+    # A booking at a pitch uses the credit: no charge, no OTP.
+    terms = client.get(f"/api/v1/counselling/counsellors/{doctor['id']}/terms").json()
+    assert terms["payment"] == "credit"
+
+    login_as("doctor@demo.bd")
+    upcoming = next(
+        b for b in client.get("/api/v1/counselling/bookings").json() if b["state"] == "confirmed"
+    )
+    assert upcoming["fee"]["left_to_pay"] == 490
+    brief = client.get(f"/api/v1/counselling/bookings/{upcoming['id']}/brief").json()
+    assert brief["screening"]["confirmed_class"] == "elevated"

@@ -43,7 +43,13 @@
       "reviews": "Reviews",
       "myReviews": "My reviews",
       "reviewWorkspace": "Review a screening",
-      "adminPanel": "Review panel"
+      "adminPanel": "Review panel",
+      "counselling": "Talk to a doctor",
+      "counsellingBook": "Book a session",
+      "counsellingSession": "Session",
+      "counsellingCall": "Call",
+      "counsellingSettings": "Hours and fee",
+      "adminCounselling": "Counselling"
     }
   },
   "common": {
@@ -305,8 +311,8 @@
           "body": "The app measures what happens in the games and prepares a first draft. A doctor on the Shohojatri panel reads it and writes your result."
         },
         "onDevice": {
-          "title": "Camera and microphone stay on this device",
-          "body": "Picture and sound are never recorded, saved or uploaded. Only measurements are sent: numbers like “turned their head after 1.2 seconds”."
+          "title": "You decide about video",
+          "body": "The games are measured on this phone. Picture and sound are sent only if you say yes to videos before the games. Otherwise only measurements are sent: numbers like “turned their head after 1.2 seconds”."
         },
         "waitForDoctor": {
           "title": "Your result comes after the doctor signs it",
@@ -436,7 +442,8 @@
       "demoCta": "Play the demo games",
       "demoSettings": "Change in settings",
       "ctaContinue": "Continue the games",
-      "privacy": "The camera picture and sound stay on this device and are never recorded or sent. Only measurements (numbers) are sent, and a doctor on the Shohojatri panel reads those."
+      "privacy": "The camera picture and sound stay on this device and are never recorded or sent. Only measurements (numbers) are sent, and a doctor on the Shohojatri panel reads those.",
+      "privacyVideo": "You chose to send short videos of the games. Only the panel doctor who reviews this screening can watch them, and they are deleted 30 days after the doctor signs."
     },
     "submit": {
       "title": "Send it to a doctor",
@@ -446,7 +453,30 @@
       "consentAgree": "Yes, a panel doctor may review this screening",
       "consentRequired": "Please tick the box so a doctor can review it.",
       "submit": "Send to a doctor",
-      "back": "Back to the activities"
+      "back": "Back to the activities",
+      "consentBodyVideo": "One doctor on the Shohojatri panel will read the measurements and the app's draft, and watch the games' videos, to write your result. Nobody else sees them, and every time they open your child's screening is recorded.",
+      "videos": {
+        "title": "Videos for the doctor",
+        "ready": "{count, plural, =0 {No videos have arrived yet.} one {# video is ready for the doctor.} other {# videos are ready for the doctor.}}",
+        "sending": "Sending {count, plural, one {# video} other {# videos}}… Please keep this page open.",
+        "failed": "{count, plural, one {# video} other {# videos}} could not be sent.",
+        "retry": "Try again",
+        "wait": "Please wait until the videos have been sent."
+      }
+    },
+    "video": {
+      "title": "Send short videos to the doctor?",
+      "optional": "Only if you want",
+      "body": "With videos, the doctor can see how {name} responded, not just the numbers. For example, whether someone else called {name} at the same moment. This helps the doctor be sure, and can save you doing a game again.",
+      "points": {
+        "who": "Only the doctor who reviews this screening can watch them.",
+        "when": "Recorded only while each game runs: about 6 minutes in all.",
+        "data": "Uses about 15 MB of mobile data.",
+        "delete": "Deleted 30 days after the doctor signs, or straight away if you change your mind or delete the screening."
+      },
+      "agree": "Yes, send short videos of the games to the doctor",
+      "unsupported": "This phone can't record video, so only measurements will be sent. That's fine: the doctor can still review it.",
+      "changeLater": "You can change this until you send the screening."
     }
   },
   "childId": {
@@ -533,8 +563,14 @@
       "goals": "a goal",
       "chat": "the assistant",
       "other": "the record",
-      "screening_review": "a screening review"
-    }
+      "screening_review": "a screening review",
+      "session_brief": "the session summary",
+      "counselling": "a counselling session",
+      "session_note": "a session note",
+      "booking_credit": "a ৳10 booking credit"
+    },
+    "restore": "{actor} returned {what}",
+    "join": "{actor} joined {what}"
   },
   "access": {
     "requestTitle": "Request access to a child",
@@ -578,7 +614,12 @@
       "campaign": "{source}: {title}",
       "screening_in_queue": "A screening is waiting for review ({age_months, number} months old)",
       "screening_approved": "{doctor_name} has signed {child_name}'s screening result",
-      "screening_retake_requested": "{doctor_name} has asked for some of {child_name}'s activities again"
+      "screening_retake_requested": "{doctor_name} has asked for some of {child_name}'s activities again",
+      "counselling_confirmed": "Session for {child} booked — {when}",
+      "counselling_cancelled": "{by, select, parent {{child}'s parent cancelled the session on {when}} other {{counsellor} cancelled the session on {when}. Any ৳10 you paid is kept as a credit.}}",
+      "counselling_reminder": "Your session with {counsellor} starts in {minutes, number} minutes",
+      "counselling_credit_returned": "Your ৳10 came through after the time was released. It's saved as a credit for your next booking.",
+      "counselling_note_ready": "{counsellor} wrote a note about your session"
     }
   },
   "admin": {
@@ -603,7 +644,8 @@
         "active": "Active",
         "pending": "Awaiting first login",
         "inactive": "Deactivated"
-      }
+      },
+      "counselling": "Counselling"
     },
     "reveal": {
       "title": "Temporary password for {name}",
@@ -729,6 +771,51 @@
       "panelSince": "On the panel since {date}",
       "needsRegistration": "A registration number is needed before a doctor can join the panel: it is printed on every report they sign.",
       "onPanel": "On the review panel"
+    },
+    "counselling": {
+      "title": "Counselling",
+      "subtitle": "Who counsels and for what fee, each month's sessions, and mobile-balance payments.",
+      "panel": "Counselling panel",
+      "noSpecialists": "No active specialists yet.",
+      "registration": "Reg. no. {no}",
+      "noRegistration": "No registration number — needed to join the panel",
+      "onPanel": "{name} on the counselling panel",
+      "fee": "Fee (taka)",
+      "saveFee": "Save fee",
+      "upcoming": "{count, plural, one {# upcoming session} other {# upcoming sessions}}",
+      "offWarning": "Taking someone off cancels their upcoming sessions and returns every ৳10 as a credit.",
+      "statement": "Monthly statement",
+      "month": "Month",
+      "noSessions": "No sessions this month.",
+      "counsellor": "Doctor",
+      "sessions": "Sessions",
+      "completed": "Done",
+      "noShows": "No-shows (parent / doctor)",
+      "cancelled": "Cancelled (parent / doctor)",
+      "creditsApplied": "৳10 credits applied",
+      "interrupted": "{count, number} cut short",
+      "noShowSplit": "{parent, number} / {doctor, number}",
+      "cancelSplit": "{parent, number} / {doctor, number}",
+      "bookings": "Sessions",
+      "bookingLine": "{counsellor} with {parent} · fee ৳{fee, number}",
+      "payment": {
+        "credit": "Paid with credit",
+        "charge": "Paid ৳10",
+        "waived": "No charge"
+      },
+      "problem": "{by} reported: {text}",
+      "by": {
+        "parent": "Parent",
+        "counsellor": "Doctor"
+      },
+      "restore": "Return the ৳10 as a credit",
+      "charges": "Mobile-balance charges",
+      "chargesHint": "Every charge and its state. Settle 'unknown' ones with AppLink support.",
+      "noCharges": "No charges yet.",
+      "chargeWhen": "When",
+      "chargeWho": "Who",
+      "chargeAmount": "Amount",
+      "chargeState": "State"
     }
   },
   "errors": {
@@ -826,7 +913,25 @@
     "review_withdrawn": "You have released this review.",
     "not_a_panel_reviewer": "This is only for doctors on the Shohojatri review panel.",
     "registration_no_required": "A registration number is needed to join the review panel.",
-    "clinician_report_restricted": "The full clinical report is for clinicians. Your own report and the sheet for your doctor are on the result screen."
+    "clinician_report_restricted": "The full clinical report is for clinicians. Your own report and the sheet for your doctor are on the result screen.",
+    "slot_unavailable": "That time was just taken. Please pick another.",
+    "counselling_fee_changed": "The doctor's fee has changed. Please check the new price.",
+    "booking_hold_exists": "You're already paying for another booking. Finish or cancel that first.",
+    "booking_limit_reached": "You already have as many sessions booked as allowed. Book another after one of them.",
+    "booking_not_cancellable": "This session can't be cancelled now.",
+    "call_not_open": "The call isn't open right now.",
+    "outcome_not_correctable": "This result can't be changed.",
+    "correction_window_closed": "This can only be done within a day of the session.",
+    "note_not_open": "A note can be written once the session has started.",
+    "note_empty": "Write something first.",
+    "note_in_record": "This note is already in the child's record.",
+    "note_locked": "Notes can only be changed for 7 days.",
+    "counsellor_fee_too_low": "The fee must be 0 or at least ৳10.",
+    "fee_required": "Set a fee first.",
+    "availability_invalid": "Some hours overlap or end before they start.",
+    "time_off_invalid": "Each time off must end after it starts.",
+    "credit_not_forfeited": "That credit isn't forfeited.",
+    "webhook_rejected": "Refused."
   },
   "demo": {
     "profiles": {
@@ -1824,7 +1929,8 @@
       "school_day": "School day",
       "clinical_note": "Clinical note",
       "activity_done": "Activity done",
-      "check_in": "Monthly check-in"
+      "check_in": "Monthly check-in",
+      "counselling_note": "Counselling note"
     },
     "faces": {
       "1": "Very hard",
@@ -2139,6 +2245,299 @@
       "revokeReason": "Why are you withdrawing it?",
       "revokeConfirm": "Withdraw it",
       "revokeCancel": "Keep it"
+    },
+    "clips": {
+      "title": "Videos of the games",
+      "subtitle": "Recorded on the parent's phone. Jump to a moment to see what the measurement was taken from.",
+      "privacy": "Only you can watch these, and only while you hold this review. Opening them is recorded.",
+      "none": "The parent chose measurements only, so there are no videos.",
+      "empty": "No videos arrived with this screening.",
+      "loadError": "This video could not be played. It may have been deleted.",
+      "refresh": "Reload the videos",
+      "length": "{seconds, number} s",
+      "chapters": "Jump to",
+      "chapter": {
+        "prompt": "Call {trial, number}",
+        "cue": "Cue {trial, number}",
+        "stimulus": "Picture starts",
+        "stimulusSwap": "Sides swap",
+        "something_wrong": "Parent: something went wrong"
+      }
     }
+  },
+  "counselling": {
+    "nav": "Sessions",
+    "emergency": "This is not an emergency service. In an emergency, call 999.",
+    "unavailableTitle": "Not available here",
+    "unavailable": "Counselling sessions aren't offered on this app yet.",
+    "states": {
+      "held": "Waiting for payment",
+      "confirmed": "Booked",
+      "completed": "Done",
+      "cancelled_by_parent": "Cancelled by parent",
+      "cancelled_by_counsellor": "Cancelled by doctor",
+      "no_show_parent": "Parent didn't join",
+      "no_show_counsellor": "Doctor didn't join",
+      "interrupted": "Call cut short",
+      "expired": "Not completed"
+    },
+    "languages": {
+      "bn": "Bangla",
+      "en": "English"
+    },
+    "credit": {
+      "held": "৳10 credit in use",
+      "applied": "৳10 taken off the fee",
+      "available": "৳10 credit returned",
+      "forfeited": "৳10 kept (late cancel or no-show)"
+    },
+    "home": {
+      "parentTitle": "Talk to a doctor",
+      "parentSubtitle": "Book a short call with a doctor about your child. You can talk by voice; video is up to you.",
+      "credits": "You have {count, plural, one {a ৳10 credit} other {{count, number} credits of ৳10}}. Your next booking uses it — no new charge.",
+      "mine": "Your sessions",
+      "noBookings": "No sessions yet.",
+      "doctors": "Doctors you can book",
+      "noDoctorsTitle": "No doctors right now",
+      "noDoctors": "No doctor is taking bookings at the moment. Please check again later.",
+      "counsellorTitle": "Your counselling sessions",
+      "counsellorSubtitle": "Upcoming sessions first. Join from here when it's time.",
+      "settings": "Hours and fee",
+      "cardTitle": "Talk to a doctor",
+      "cardBody": "Book a short call about your child"
+    },
+    "card": {
+      "registration": "Reg. no. {no}",
+      "fee": "Fee ৳{fee, number} · {minutes, number} min",
+      "payDoctor": "You pay the doctor directly. The ৳10 paid when booking is taken off the fee.",
+      "nextSlots": "Next free times",
+      "noSlots": "No free times in the next 14 days",
+      "book": "Book a session"
+    },
+    "fee": {
+      "free": "Free session",
+      "fee": "Doctor's fee",
+      "amount": "৳{amount, number}",
+      "paidAtBooking": "Paid when booking",
+      "leftToPay": "Pay the doctor",
+      "collect": "Collect from the parent",
+      "collectShort": "Collect ৳{amount, number}"
+    },
+    "booking": {
+      "when": "{when} · {minutes, number} min",
+      "aboutChild": "{child}, {age, number} months",
+      "joinNow": "Join now",
+      "opensAt": "Call opens at {time} ({relative})",
+      "back": "← All sessions",
+      "titleCounsellor": "Session about {child}",
+      "titleParent": "Session with {name}",
+      "expired": "The payment didn't finish in time, so this time was released. If Banglalink takes the ৳10 later, it becomes a credit for your next booking — you won't be charged twice.",
+      "parent": "Parent",
+      "child": "Child",
+      "childAge": "{child}, {age, number} months",
+      "registration": "Reg. no. {no}",
+      "reason": "What it's about",
+      "noReason": "Nothing written.",
+      "forChild": "About {child}",
+      "briefShared": "You shared a summary of {child}'s record. {name} can read it until a day after the session.",
+      "briefNotShared": "You didn't share {child}'s record. {name} sees only what you wrote above.",
+      "feeNote": "You pay the doctor directly. The app doesn't record that payment.",
+      "waived": {
+        "free_session": "This doctor's sessions are free.",
+        "caas_off": "No booking charge: mobile-balance payment isn't switched on.",
+        "operator": "No booking charge: payment by mobile balance only works on Banglalink numbers.",
+        "no_phone": "No booking charge: there's no phone number on your account."
+      },
+      "notRecorded": "The call is not recorded. Only the times each of you joined and left are kept.",
+      "waitingCharge": "Waiting for Banglalink to confirm the ৳10…",
+      "heldUntil": "This time is kept for you until {time}.",
+      "settling": "The call time is over. The session's result will show here shortly.",
+      "join": "Join the call",
+      "joinFrom": "You can join from {time}",
+      "joinHint": "The call opens 10 minutes before the start. Use earphones if you can.",
+      "cancel": "Cancel session",
+      "cancelTitle": "Cancel this session?",
+      "cancelConfirm": "Yes, cancel",
+      "keep": "Keep it",
+      "cancelBodyCounsellor": "The parent will be told, and their ৳10 goes back to them as a credit.",
+      "cancelBodyKeep": "You're cancelling early enough: your ৳10 stays as a credit for your next booking (until {until}).",
+      "cancelBodyForfeit": "It's less than 6 hours before the session, so the ৳10 paid when booking won't be returned.",
+      "cancelBodyFree": "The doctor will be told.",
+      "correct": {
+        "completed": "The session did happen",
+        "completedHint": "The call was short, but you finished the session (for example, by phone).",
+        "interrupted": "It was a technical problem",
+        "interruptedHint": "The parent tried to join but couldn't. Their ৳10 goes back as a credit."
+      },
+      "reported": "You reported",
+      "report": "Report a problem",
+      "reportLabel": "What went wrong?",
+      "reportHintParent": "The Shohojatri team will read this. It doesn't change anything by itself.",
+      "reportHintCounsellor": "The Shohojatri team will read this.",
+      "reportSend": "Send"
+    },
+    "consent": {
+      "doctor": "You'll talk to {name} (registration no. {registration}).",
+      "notRecorded": "The call is not recorded. Only the times each of you joined and left are kept.",
+      "travels": "Your voice and video go through LiveKit's servers, encrypted on the way, and are not stored.",
+      "travelsRegion": "Your voice and video go through LiveKit's servers in {region}, encrypted on the way, and are not stored.",
+      "camera": "The camera stays off unless you turn it on."
+    },
+    "book": {
+      "notBookableTitle": "Can't book this doctor",
+      "notBookable": "This doctor isn't taking bookings right now.",
+      "title": "Book a session with {name}",
+      "steps": {
+        "slot": "Time",
+        "details": "About",
+        "consent": "Agree",
+        "pay": "Pay"
+      },
+      "stepCount": "Step {current, number} of {total, number}",
+      "noSlots": "No free times in the next 14 days.",
+      "child": "Which child is this about?",
+      "childPick": "Choose",
+      "reason": "What would you like to talk about?",
+      "optional": "(optional)",
+      "reasonHint": "In your own words. Only {name} will see this.",
+      "shareBrief": "Share a summary of {child}'s record",
+      "yourChild": "your child",
+      "shareBriefBody": "Profile, strengths, what upsets and calms them, diagnosis, goals, medicines and the doctor-signed screening result. {name} can read it until a day after the session, and you'll see each time it's opened.",
+      "shareBriefLabel": "Share a summary",
+      "consentTitle": "Before you book",
+      "payAndBook": "Agree and pay ৳10",
+      "agreeAndBook": "Agree and book",
+      "pickDay": "Pick a day",
+      "pickTime": "Pick a time",
+      "bdTime": "Times are Bangladesh time.",
+      "next": "Next",
+      "back": "Back",
+      "priceCharge": "৳10 is taken from your Banglalink balance to book. We'll send a code by SMS first.",
+      "priceCredit": "Your ৳10 credit is used to book — nothing is charged now.",
+      "waived": {
+        "free_session": "This doctor's sessions are free.",
+        "caas_off": "There's no booking charge right now.",
+        "operator": "No booking charge: payment by mobile balance only works on Banglalink numbers. You can have one session booked at a time.",
+        "no_phone": "No booking charge: there's no phone number on your account. You can have one session booked at a time."
+      },
+      "priceLeft": "Doctor's fee ৳{fee, number}. ৳{paid, number} paid when booking is taken off, so you pay the doctor ৳{left, number} directly.",
+      "cancelRules": "Cancel at least {hours, number} hours before and the ৳10 stays as a credit. Later, or if you don't join, it isn't returned. If the doctor cancels or doesn't join, you get it back.",
+      "payNow": "Pay now: ৳{amount, number}",
+      "payNowNothing": "Nothing to pay now",
+      "otpTitle": "Enter the code",
+      "otpBody": "We've sent a code by SMS to your Banglalink number. Entering it lets Banglalink take ৳10 from your balance.",
+      "otpSubmit": "Confirm payment",
+      "otpHold": "Your time is kept for 15 minutes while you pay."
+    },
+    "brief": {
+      "open": "Read {child}'s summary",
+      "title": "{child}: summary shared by the parent",
+      "snapshot": "Taken when the session was booked. Every time you open it, the parent can see that.",
+      "child": "{child}, {age, number} months",
+      "diagnosis": "Diagnosis:",
+      "none": "Not filled in.",
+      "screening": "Screening result (doctor-signed)",
+      "strengths": "Strengths:",
+      "profile": "From the parent's questionnaire",
+      "goals": "Goals"
+    },
+    "note": {
+      "title": "Your session note",
+      "inRecordCounsellor": "The parent added this note to the child's record, so it can no longer be changed.",
+      "locked": "Notes can be changed for 7 days.",
+      "label": "Note for the parent",
+      "hint": "In your own words: what you talked about and what to try at home. The parent decides whether it goes in {child}'s record.",
+      "update": "Update note",
+      "save": "Save note",
+      "editableUntil": "You can change it until {date}.",
+      "notYet": "The doctor hasn't written a note yet.",
+      "titleParent": "The doctor's note",
+      "registration": "Reg. no. {no}",
+      "inRecord": "In {child}'s timeline — open",
+      "notInRecord": "This note isn't in {child}'s record. Add it if you'd like the care team and the assistant to use it.",
+      "whoSees": "Who can see it",
+      "add": "Add to {child}'s timeline"
+    },
+    "settings": {
+      "back": "← Sessions",
+      "title": "Hours and fee",
+      "subtitle": "What parents see before they book. Booked sessions keep the fee and length they were booked with.",
+      "profile": "Fee and session",
+      "fee": "Fee (taka)",
+      "feeHint": "0 for free sessions. Otherwise at least ৳10, because the ৳10 parents pay when booking is taken off it.",
+      "feeTooLow": "Use 0, or at least 10.",
+      "minutes": "Session length",
+      "minutesOption": "{minutes, number} minutes",
+      "languages": "Languages you speak",
+      "active": "Taking bookings",
+      "activeHint": "Turn off to pause new bookings. Booked sessions stay booked.",
+      "save": "Save",
+      "saved": "Saved.",
+      "hours": "Weekly hours",
+      "hoursHint": "Bangladesh time. Each block is split into sessions; parents can book from 2 hours to 14 days ahead.",
+      "addHours": "Add hours",
+      "closed": "No hours",
+      "from": "From",
+      "to": "To",
+      "remove": "Remove",
+      "saveHours": "Save hours",
+      "timeOff": "Time off",
+      "timeOffHint": "No new bookings in these times. Sessions already booked stay booked until you cancel them.",
+      "addTimeOff": "Add time off",
+      "saveTimeOff": "Save time off"
+    }
+  },
+  "calls": {
+    "notYet": "The call opens on {when}.",
+    "closed": "This call is over.",
+    "backToSession": "Back to the session",
+    "parentOf": "{child}'s parent",
+    "preJoinTitle": "Before you join",
+    "with": "Call with {name}",
+    "micCheck": "Microphone",
+    "micTest": "Test my microphone",
+    "micLevel": "Microphone level",
+    "micSpeak": "Say something — the bar should move.",
+    "mic": {
+      "denied": "The microphone is blocked. Allow it in your browser's settings, then try again.",
+      "unavailable": "No microphone found on this device."
+    },
+    "micAsking": "Allow the microphone when your phone asks.",
+    "speakerCheck": "Speaker",
+    "speakerTest": "Play a test sound",
+    "cameraOff": "You'll join with the camera off. You can turn it on during the call.",
+    "dataUse": "Mobile data for {minutes, number} minutes: about {audio, number} MB by voice, {videoMin, number}–{videoMax, number} MB with video — video may cost more than the ৳10.",
+    "notRecorded": "The call is not recorded.",
+    "join": "Join the call",
+    "inAppTitle": "Open this page in Chrome",
+    "inAppBody": "Facebook and Messenger often block the microphone and camera. Open this page in Chrome (or Safari on iPhone) to join.",
+    "openChrome": "Open in Chrome",
+    "copied": "Link copied",
+    "copyLink": "Copy link",
+    "quality": {
+      "excellent": "Good connection",
+      "good": "Good connection",
+      "poor": "Weak connection",
+      "lost": "Connection lost",
+      "unknown": "Checking connection"
+    },
+    "reconnecting": "Reconnecting…",
+    "failed": "The call couldn't connect or was cut off. Go back to the session and join again.",
+    "deviceError": "The microphone or camera couldn't be used. Check your browser's permissions.",
+    "connecting": "Connecting…",
+    "audioOnly": "Talking with {name}",
+    "waiting": "Waiting for {name} to join…",
+    "tapForSound": "Tap to hear the call",
+    "mute": "Mute",
+    "unmute": "Unmute",
+    "cameraOffAction": "Turn camera off",
+    "cameraOnAction": "Turn camera on",
+    "switchCamera": "Switch camera",
+    "end": "End",
+    "videoData": "Video uses much more data than voice.",
+    "endedTitle": "Call ended",
+    "endedCounsellor": "Please write a note for the parent while it's fresh.",
+    "endedParent": "The doctor's note will appear on the session page when it's ready.",
+    "rejoin": "Cut off by mistake? You can join again until the call time is over."
   }
 }

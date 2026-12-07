@@ -61,6 +61,8 @@ class LogType(StrEnum):
     clinical_note = "clinical_note"
     activity_done = "activity_done"
     check_in = "check_in"
+    # A counselling session note the parent added to the timeline (COUNSELLING_SPEC §9).
+    counselling_note = "counselling_note"
 
 
 class LogDomain(StrEnum):

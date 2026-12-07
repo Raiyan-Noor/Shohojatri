@@ -86,5 +86,18 @@ cat > /etc/cron.d/shohojatri-backup <<EOF
 30 21 * * * deploy sh $APP_DIR/deploy/droplet/backup.sh >> /home/deploy/backup.log 2>&1
 EOF
 
+# Nightly at 04:00 Bangladesh time: delete game videos past their retention (SCREENING_SPEC
+# §4.10). Harmless when no bucket is configured.
+cat > /etc/cron.d/shohojatri-purge-clips <<EOF
+0 22 * * * deploy docker compose -f $APP_DIR/deploy/droplet/compose.yml exec -T api python -m app.jobs.purge_clips >> /home/deploy/purge-clips.log 2>&1
+EOF
+
+# Every 5 minutes: counselling housekeeping (COUNSELLING_SPEC §4.4, §7.4) — release lapsed
+# payment holds, send the 1-hour and 15-minute reminders, decide finished calls' outcomes.
+# Harmless when LiveKit is not configured: there are no bookings.
+cat > /etc/cron.d/shohojatri-settle-sessions <<EOF
+*/5 * * * * deploy docker compose -f $APP_DIR/deploy/droplet/compose.yml exec -T api python -m app.jobs.settle_sessions >> /home/deploy/settle-sessions.log 2>&1
+EOF
+
 echo
 echo "Done. Next, as deploy: sh deploy/droplet/init-env.sh (docs/DEPLOY.md)."

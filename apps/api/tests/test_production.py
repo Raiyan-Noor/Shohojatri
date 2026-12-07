@@ -142,6 +142,8 @@ def test_client_config_reports_the_public_web_url(
         "otp_available": False,
         "sms_available": False,
         "caas_available": False,
+        "counselling_available": False,
+        "counselling_region": None,
     }
     monkeypatch.setattr(get_settings(), "public_web_url", "https://shohojatri.example.app")
     assert client.get("/api/v1/client-config").json()["public_web_url"] == (
@@ -158,3 +160,12 @@ def test_client_config_reports_whether_sms_is_available(
     monkeypatch.setattr(settings, "applink_password", "secret")
     body = client.get("/api/v1/client-config").json()
     assert body["otp_available"] and body["sms_available"]
+
+
+def test_livekit_is_all_or_nothing_and_wss() -> None:
+    settings = Settings(livekit_url="wss://x.livekit.cloud")
+    assert any("LIVEKIT_URL, LIVEKIT_API_KEY" in p for p in settings.production_problems())
+    settings = Settings(livekit_url="https://x", livekit_api_key="k", livekit_api_secret="s")
+    assert "LIVEKIT_URL must be wss://" in settings.production_problems()
+    settings = Settings(livekit_url="wss://x", livekit_api_key="k", livekit_api_secret="s")
+    assert not any("LIVEKIT" in p for p in settings.production_problems())

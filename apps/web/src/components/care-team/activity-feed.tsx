@@ -7,12 +7,14 @@ import {
   MessageCircle,
   NotebookPen,
   RefreshCw,
+  RotateCcw,
   Settings2,
   ShieldCheck,
   Undo2,
   UserMinus,
   UserPlus,
   UserX,
+  Video,
   type LucideIcon,
 } from "lucide-react";
 import { type Messages, useFormatter, useTranslations } from "next-intl";
@@ -35,6 +37,9 @@ const ICONS: Record<ActionKey, LucideIcon> = {
   update: Settings2,
   regenerate: RefreshCw,
   other: History,
+  // Counselling (COUNSELLING_SPEC §5, §7): an admin returning a ৳10 credit, a doctor joining.
+  restore: RotateCcw,
+  join: Video,
 };
 
 function isAction(action: string): action is ActionKey {

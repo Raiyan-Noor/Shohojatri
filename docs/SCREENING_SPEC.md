@@ -11,6 +11,7 @@ Home ("Start screening")
  → Child details (new child or existing)  → Consent
  → Part 1: Questionnaire (≈ 20 items, 6–8 min)
  → Part 2: Activities with your child (camera + mic, ≈ 8–10 min, each skippable)
+      Videos for the doctor? (optional, off unless ticked — §4.10)
       Setup check → Calibration → Response to name → Look where I point
       → Copy me → Look & watch (optional) → Free play
  → Send to a doctor (consent to review)
@@ -44,22 +45,23 @@ Fields: child name (or nickname), date of birth, sex (optional), who is answerin
 
 Consent screen (must be accepted, stored with timestamp and text version). The text lives in the web messages (`screening.consent`) with a version constant (`CONSENT_VERSION`, `lib/screening/rules.ts`); the API accepts only versions listed in `CONSENT_VERSIONS` (`core/screenings.py`), so a text change means a new version in both places. Answers are refused (409 `consent_required`) until consent is stored.
 
-The current version is **`screening-consent-3`**, and it has exactly **four** points, because
-the title and `errors.consent_required` both say "four". `CONSENT_VERSIONS` lists
-`screening-consent-1` and `screening-consent-3`; version 1 is still accepted *for consent*, so a
-screening already in flight on an older web build does not 409 mid-questionnaire, but submitting
-under it is 409 `consent_outdated`. **Version 2 is retired, not reused**: it was the recording
-consent, and a version number that once promised clips would be uploaded must never be shown to
-a parent again.
+The current version is **`screening-consent-4`**, and it has exactly **four** points, because
+the title and `errors.consent_required` both say "four". `CONSENT_VERSIONS` lists versions 1, 3
+and 4. Version 1 is still accepted *for consent*, so a screening already in flight on an older
+web build does not 409 mid-questionnaire, but submitting under it is 409 `consent_outdated`.
+Version 3 (picture and sound *never* leave the phone) can still be submitted — its screening gets
+no video, so its promise holds — but cannot say yes to video (409 `consent_outdated`): the
+parent must see version 4 first (`SUBMITTABLE_CONSENT_VERSIONS`). **Version 2 is retired, not
+reused**: it was the first recording consent, cut before any real use.
 
 1. **`notDiagnosis`** — "This is a screening, not a diagnosis." A doctor on our panel will look
    at it; only a specialist who examines the child can diagnose.
 2. **`doctorReviews`** — "A doctor checks it, not a computer alone." The app measures what
    happens in the games and prepares a first draft; a doctor on the Shohojatri panel reads it and
    writes the result.
-3. **`onDevice`** — "Camera and microphone stay on this device." Picture and sound are never
-   recorded, saved or uploaded; only measurements are sent — numbers like "turned their head
-   after 1.2 seconds".
+3. **`onDevice`** — "You decide about video." The games are measured on this phone. Picture
+   and sound are sent only if the parent says yes to videos before the games (§4.10); otherwise
+   only measurements are sent — numbers like "turned their head after 1.2 seconds".
 4. **`waitForDoctor`** — "Your result comes after the doctor signs it." The parent sees "waiting
    for the doctor" first; the report then carries the doctor's name, and the parent decides who
    else sees it.
@@ -151,9 +153,10 @@ A critical item is **failed** when its concern = 1.
 - `FaceLandmarker` with `outputFaceBlendshapes` and `outputFacialTransformationMatrixes` on; `numFaces: 2` (pick the **smallest/lowest face** as the child when two faces are present, and let the parent tap to confirm the child's face during setup check).
 - `PoseLandmarker` (lite) only for Copy me and Free play. `HandLandmarker` optional.
 - `AudioClassifier` (YAMNet) on 1-s windows + raw RMS every 50 ms.
-- **Nothing is recorded.** Frames and audio are processed in memory and discarded; the only
-  thing that leaves the device is the numeric feature stream below. There is no `MediaRecorder`,
-  no media upload endpoint and no store for media anywhere in the app (CLAUDE.md rule 3).
+- **Frames and audio are processed in memory and discarded**; the numeric feature stream below
+  is what every screening sends. Video leaves the device only when the parent said yes to it for
+  this screening (§4.10, CLAUDE.md rule 3): then a separate, small clip of each game is recorded
+  and uploaded after its features. Without that yes there is no `MediaRecorder` running.
 
 Per-frame record sent to the API (downsampled to 10–15 Hz):
 
@@ -331,6 +334,71 @@ Report wording: "Repeated upper-body movement was observed 2 times during play."
 Each task returns `quality = { face_pct, pose_pct, mean_luma, noise_db, calibration, valid_trials, status: "ok" | "low" | "inconclusive" }`. `inconclusive` tasks are excluded from the score and listed in reports with a reason ("Not enough light", "Child's face was not visible", "Skipped").
 
 The scorer sets `face_pct` / `pose_pct` (0–1), `calibration`, `valid_trials`, `status` and, when inconclusive, `reason`: `skipped | no_data | face_not_visible | body_not_visible | gaze_not_tracked | not_enough_valid_trials`. `mean_luma` and `noise_db` come from the browser's upload and are stored with the task, where the report can turn them into "Not enough light". A task with enough valid trials is `low` when the face (or pose) was seen less than 80% of the time (`quality.low_presence_share`), or when a gaze task used the calibration fallback. For T1 presence is measured in the 2 s before each call, since the gate makes the child look away in between.
+
+### 4.10 Videos for the doctor (optional)
+
+The parent may choose to send a short video of each game, so the panel doctor can see what a
+measurement was taken from — whether the child turned to a sibling rather than the parent, or the
+phone was propped at an angle — instead of only reading a number (§11, OPEN_QUESTIONS #29). It is
+**off unless the parent turns it on**, and a screening without it is reviewed exactly as before.
+
+**Consent.** Asked separately from the four consent points, on the activities intro, before any
+game: a tick-box (`video-consent-1`, text in `screening.video`) under what is filmed, who sees it,
+the data it uses and when it is deleted. Stored as `screenings.video_consent_version` /
+`video_consent_at`. It is offered only on a `screening-consent-4` screening (version 3 promised
+picture and sound never leave the phone) and only when this deployment has a bucket
+(`ScreeningOut.video_available`). Unticking it, at any point before sending, deletes every clip
+already sent. Browsers that can't record (no `MediaRecorder` or canvas capture: older iPhones,
+some in-app browsers) are told so and send measurements only.
+
+**What is filmed.** One clip per game: name call, look where I point, copy me, look and watch,
+free play. Not the setup check, not the calibration. The whole game, from the start of its
+feature timeline to its end, capped at 190 s in the browser (`MAX_CLIP_MS`) and 200 s at the API
+(`CLIP_MAX_SECONDS`). Picture and sound: the doctor needs to hear the call and the "দেখো!".
+The camera's own 720p track keeps feeding MediaPipe; the clip is drawn from it onto a canvas
+whose long edge is 480 px, at 15 fps, and encoded at ~300 kbit/s video + 32 kbit/s audio —
+about 2.5 MB a minute, ~15 MB for a whole screening. WebM (VP8/Opus) where supported, MP4 on
+Safari. The picture is un-mirrored, as the camera saw it, matching the image sides in the
+markers.
+
+**Upload.** After the game's measurements are accepted, never instead of them and never before:
+1. `POST /screenings/{id}/tasks/{task}/clip` `{content_type, size_bytes, duration_ms, offset_ms}`
+   → `{clip_id, upload_url, headers}`. Any earlier clip of that game is deleted first. The URL
+   is a presigned PUT, valid 15 minutes, with `Content-Type` **and `Content-Length` signed**, so
+   the bucket refuses any other file.
+2. The browser PUTs the bytes straight to the bucket. They never pass through the API.
+3. `POST /screenings/{id}/clips/{clip_id}/complete`: the API HEADs the object and sets
+   `uploaded_at` only if it is there at the announced size (else 409 `clip_not_uploaded`, or
+   `clip_size_mismatch` and the object is deleted).
+
+Uploads run in the background while the parent plays the next game (`lib/screening/
+clip-uploads.ts`, in memory only). A failed upload costs only that video: the submit step shows
+what arrived, offers *Try again*, and waits for any still sending before it sends the
+screening. A clip that was announced but never completed is deleted at submit.
+
+**Who sees it.** Only the panel doctor holding the claim, through `GET /reviews/{id}/clips`
+(`ClaimedReview`, so every call is audited and a released or expired claim gets nothing more).
+Each clip comes with a presigned GET valid 30 minutes and the game's markers moved onto the
+video's clock (`at = (marker.t − offset_ms) / 1000`) as "jump to" chapters: calls, cues,
+response windows, stimulus starts, "something went wrong". The parent, the care team, admins and
+share links never get a URL. The web app's service worker does not cache video.
+
+**Deletion.** The object is always deleted before its row (`app/core/clips.py`):
+- the game is played again, skipped, or flagged in a retake → that game's clip;
+- the parent unticks video, or deletes the screening → every clip;
+- 30 days after the doctor signs (`CLIP_RETENTION_DAYS`), or a day after an upload that never
+  completed, or 90 days after upload whatever happened → swept nightly by
+  `python -m app.jobs.purge_clips` (cron on the Droplet).
+
+If the bucket can't be reached the row goes anyway and the error is logged: a parent's delete
+never fails because of storage. The bucket's own lifecycle rule (delete after 90 days,
+docs/DEPLOY.md) is the backstop for anything the app missed. Changing the 30 days changes what
+the parent was promised, so it needs a new `video-consent` version.
+
+**Storage.** Any S3-compatible bucket, private, through `app/storage/client.py` (the only caller)
+with presigned URLs signed by `app/storage/sigv4.py`: Cloudflare R2 for the POC (10 GB free, no
+egress charge; ~650 screenings at 15 MB). Unconfigured (`S3_*` empty) → no video is offered
+anywhere.
 
 ## 5. Scoring engine — the AI draft (`apps/api/app/scoring/`)
 
@@ -540,6 +608,10 @@ held by someone else → 404 if unclaimed, **409 `review_claimed_by_other`** if 
 can say "Dr X is reviewing this" · a write to a decided review → **409 `review_decided`**, because
 signed reviews are immutable.
 
+The games' videos (§4.10), when the parent sent them, are reached the same way:
+`GET /reviews/{id}/clips` through `ClaimedReview`, short-lived presigned URLs, audited on every
+call.
+
 A reviewer **cannot reach** the child's profile, characteristics, grants, access requests,
 activity feed, Child ID, diagnosis, care plan, goals, medications, documents, any log or clinical
 note, the child's *other* screenings, any other screening's reports, any chat, or share-link
@@ -658,6 +730,9 @@ POST   /api/v1/screenings/{id}/answers/{item}/map-other   {other_text} → {stat
 POST   /api/v1/screenings/{id}/questionnaire    {note?} → ends Part 1
 POST   /api/v1/screenings/{id}/tasks/{task}     {frames, markers, audio_events, variant?, device?, quality?, demo?}
 POST   /api/v1/screenings/{id}/tasks/{task}/skip
+PUT    /api/v1/screenings/{id}/video-consent    {allow, version?} — no deletes every clip (§4.10)
+POST   /api/v1/screenings/{id}/tasks/{task}/clip   {content_type, size_bytes, duration_ms, offset_ms} → presigned PUT
+POST   /api/v1/screenings/{id}/clips/{clip}/complete   the API checks the bucket has it
 POST   /api/v1/screenings/{id}/submit           {review_consent} → score the draft, join the queue
 POST   /api/v1/screenings/{id}/retake           parent: act on a retake request → editable again
 GET    /api/v1/screenings/{id}                  status + tasks + progress (no result)
@@ -682,6 +757,7 @@ GET    /api/v1/reviews/mine
 POST   /api/v1/reviews/{id}/claim               → 409 review_already_claimed
 POST   /api/v1/reviews/{id}/release             opens attempt + 1
 GET    /api/v1/reviews/{id}                     the workspace: child, draft, the clinician report
+GET    /api/v1/reviews/{id}/clips               the games' videos: presigned GETs + chapters (§4.10)
 PUT    /api/v1/reviews/{id}/draft               autosave
 POST   /api/v1/reviews/{id}/approve             validate → sign → notify the parent
 POST   /api/v1/reviews/{id}/retake              {tasks, reason}
@@ -710,6 +786,10 @@ Error codes added by panel review: `review_consent_required`, `screening_already
 `review_already_claimed`, `review_claimed_by_other`, `review_decided`, `review_withdrawn`,
 `not_a_panel_reviewer`, `registration_no_required`, `clinician_report_restricted`.
 
+Error codes added by video (§4.10): `video_unavailable`, `video_consent_required`,
+`video_consent_outdated`, `task_not_uploaded`, `clip_too_large` / `clip_too_long` (413),
+`clip_not_uploaded`, `clip_size_mismatch`, `storage_unavailable` (503).
+
 Reads need `read:screenings` (parent, clinical members; audited for members), parent writes need
 `write:screenings`, and the reviewer routes use `app/core/reviews.py` instead (§8). Writes to a
 submitted screening get 409 `screening_already_submitted`.
@@ -731,13 +811,13 @@ submitted screening get 409 `screening_already_submitted`.
   OPEN_QUESTIONS #28), and it must never be described as validating the scoring.
 - **There is no reviewer SLA.** With nobody on the panel, a parent waits indefinitely. The
   pending screen is honest about it; who staffs the panel is OPEN_QUESTIONS #25.
-- **The doctor never sees the child.** They read numbers and the parent's answers, not a
-  consultation and not a recording — so a measurement that is wrong for a reason only a human eye
+- **The doctor sees the child only if the parent sends videos** (§4.10), and then only in
+  short clips of the games filmed on a phone — not a consultation. Without videos they read
+  numbers and the parent's answers, so a measurement that is wrong for a reason only a human eye
   would catch (the sibling called the child's name, the phone was propped at an angle) reaches
-  them as a plausible number. Their answer is a retake request, which costs the parent another
-  session. Whether a clinician should sign an opinion on that basis at all is a clinical and
-  liability question we have not answered (OPEN_QUESTIONS #26), and recording the activities so
-  they could watch them was cut from the POC (OPEN_QUESTIONS #29).
+  them as a plausible number, and their answer is a retake request. Whether a clinician should
+  sign an opinion on either basis is a clinical and liability question we have not answered
+  (OPEN_QUESTIONS #26, #29).
 
 ## 12. The parent's referral sheet
 

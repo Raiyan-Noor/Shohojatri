@@ -21,7 +21,13 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core import logs as log_rules
-from app.core.characteristics import OTHER, Question, QuestionType, load_characteristics
+from app.core.characteristics import (
+    OTHER,
+    Question,
+    QuestionType,
+    Section,
+    load_characteristics,
+)
 from app.core.dates import BD_TZ, age_in_months, today_bd
 from app.core.permissions import ChildAccess, Holder, Need
 from app.models import AccessGrant, Characteristics, Goal, GoalStatus, Log, User
@@ -67,7 +73,7 @@ def build_child_snapshot(db: Session, access: ChildAccess) -> tuple[str, dict[in
     if child.sex is not None:
         lines.append(f"Sex: {child.sex.value}")
     if access.can(Need.read_diagnosis):
-        lines.append(f"Diagnosis: {_diagnosis(child.diagnosis_json)}")
+        lines.append(f"Diagnosis: {diagnosis_text(child.diagnosis_json)}")
     lines += ["", "## You are talking to", f"{access.user.name}, {SCOPE_NAMES[access.holder]}"]
     lines += ["", "## Care team", *_care_team(db, access, names)]
     lines += ["", *_characteristics(db, access)]
@@ -99,7 +105,7 @@ def _names(db: Session, access: ChildAccess) -> dict[int, str]:
     return {u.id: u.name for u in db.scalars(select(User).where(User.id.in_(ids)))}
 
 
-def _diagnosis(raw: dict[str, Any] | None) -> str:
+def diagnosis_text(raw: dict[str, Any] | None) -> str:
     if not raw:
         return "none recorded"
     kind = {
@@ -133,18 +139,22 @@ def _care_team(db: Session, access: ChildAccess, names: dict[int, str]) -> list[
     return rows
 
 
-def _characteristics(db: Session, access: ChildAccess) -> list[str]:
-    row = db.scalar(
+def latest_characteristics(db: Session, child_id: int) -> Characteristics | None:
+    return db.scalar(
         select(Characteristics)
-        .where(Characteristics.child_id == access.child.id)
+        .where(Characteristics.child_id == child_id)
         .order_by(Characteristics.version.desc())
         .limit(1)
     )
-    if row is None or not access.can(Need.read_profile):
-        return ["## Characteristics", "Not filled in yet."]
+
+
+def characteristics_by_section(
+    row: Characteristics, *, show_medicines: bool
+) -> list[tuple[Section, list[str]]]:
+    """The saved answers as "label: answer" lines, per section, in questionnaire order. Also
+    the counselling session brief's characteristics (COUNSELLING_SPEC §6)."""
     answers = row.answers_json.get("sections", {})
-    show_medicines = access.can(Need.read_medications)
-    lines = [f"## Characteristics (from the parent's questionnaire, {_day(row.created_at)})"]
+    out: list[tuple[Section, list[str]]] = []
     for section in load_characteristics().sections:
         saved = answers.get(section.id) or {}
         parts = [
@@ -153,7 +163,18 @@ def _characteristics(db: Session, access: ChildAccess) -> list[str]:
             if question.id in saved and (show_medicines or question.id != MEDICINES)
         ]
         if parts:
-            lines.append(f"- {section.title_en}: " + "; ".join(parts))
+            out.append((section, parts))
+    return out
+
+
+def _characteristics(db: Session, access: ChildAccess) -> list[str]:
+    row = latest_characteristics(db, access.child.id)
+    if row is None or not access.can(Need.read_profile):
+        return ["## Characteristics", "Not filled in yet."]
+    show_medicines = access.can(Need.read_medications)
+    lines = [f"## Characteristics (from the parent's questionnaire, {_day(row.created_at)})"]
+    for section, parts in characteristics_by_section(row, show_medicines=show_medicines):
+        lines.append(f"- {section.title_en}: " + "; ".join(parts))
     if not show_medicines:
         lines.append("- Medicines: not shared with you (only the family and doctors see them)")
     return lines

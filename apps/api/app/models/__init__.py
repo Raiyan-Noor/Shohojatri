@@ -16,6 +16,22 @@ from app.models.companion import (
     LogVersion,
     LogVisibility,
 )
+from app.models.counselling import (
+    ACTIVE_STATES,
+    BookingCredit,
+    BookingPayment,
+    BookingState,
+    CallEvent,
+    CallEventKind,
+    CallSide,
+    CounsellingBooking,
+    CounsellingNote,
+    CounsellorAvailability,
+    CounsellorProfile,
+    CounsellorTimeOff,
+    CreditState,
+    WaivedReason,
+)
 from app.models.messaging import (
     Campaign,
     CampaignAudience,
@@ -36,6 +52,7 @@ from app.models.screening import (
     ReviewDecision,
     Screening,
     ScreeningAnswer,
+    ScreeningClip,
     ScreeningStatus,
     ScreeningTask,
 )
@@ -50,6 +67,7 @@ from app.models.usage import (
 from app.models.user import Locale, RefreshToken, Role, User
 
 __all__ = [
+    "ACTIVE_STATES",
     "AccessGrant",
     "AccessRequest",
     "AccessRequestStatus",
@@ -57,8 +75,14 @@ __all__ = [
     "AppLinkEventKind",
     "AuditLog",
     "Base",
+    "BookingCredit",
+    "BookingPayment",
+    "BookingState",
     "CaasCharge",
     "CaasChargeState",
+    "CallEvent",
+    "CallEventKind",
+    "CallSide",
     "Campaign",
     "CampaignAudience",
     "CampaignKind",
@@ -73,6 +97,12 @@ __all__ = [
     "ConsentSource",
     "Conversation",
     "ConversationMode",
+    "CounsellingBooking",
+    "CounsellingNote",
+    "CounsellorAvailability",
+    "CounsellorProfile",
+    "CounsellorTimeOff",
+    "CreditState",
     "Goal",
     "GoalProgress",
     "GoalStatus",
@@ -96,6 +126,7 @@ __all__ = [
     "Role",
     "Screening",
     "ScreeningAnswer",
+    "ScreeningClip",
     "ScreeningReview",
     "ScreeningStatus",
     "ScreeningTask",
@@ -104,4 +135,5 @@ __all__ = [
     "SmsConsentEvent",
     "SmsState",
     "User",
+    "WaivedReason",
 ]

@@ -26,6 +26,13 @@ class NotificationPayload(BaseModel):
     source_name: str | None = None
     title_bn: str | None = None
     title_en: str | None = None
+    # counselling_* (COUNSELLING_SPEC §3.2): the booking, its start, who the other person is,
+    # who cancelled, and how long until a reminder's session.
+    booking_id: int | None = None
+    starts_at: datetime | None = None
+    counsellor_name: str | None = None
+    by: str | None = None
+    minutes: int | None = None
 
 
 class NotificationOut(BaseModel):

@@ -18,7 +18,8 @@ import { IconTile } from "./icon-tile";
 
 // SCREENING_SPEC §2. Changing any of this text means a new CONSENT_VERSION (lib/screening/rules).
 // Exactly four, because the title and `errors.consent_required` both say "four"
-// (screening-consent-3, SCREENING_SPEC §2).
+// (screening-consent-4, SCREENING_SPEC §2). The third no longer says picture and sound never
+// leave the phone: they do if the parent says yes to videos before the games (§4.10).
 const POINTS = [
   { key: "notDiagnosis", icon: Compass, tone: "calm" },
   { key: "doctorReviews", icon: Stethoscope, tone: "sky" },
@@ -78,7 +79,7 @@ function ConsentForm({ screening }: { screening: Screening }) {
         selected={agreed}
         onSelect={() => setAgreed((value) => !value)}
       />
-      {/* The honest device note: a phone that cannot record must not feel like a failure. */}
+      {/* Stopping after the questions is a real option, not a failure: the doctor reads the answers. */}
       <p className="m-0 text-small leading-[1.6] text-text-2">{t("deviceNote")}</p>
       {accept.isError && <FormAlert message={errorMessage(accept.error)} />}
     </FlowPage>

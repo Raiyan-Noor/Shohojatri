@@ -6,7 +6,8 @@ import { api, unwrap } from "@/lib/api/client";
 import type { components } from "@/lib/api/schema";
 import { CHILDREN_KEY, childKey } from "@/lib/children/queries";
 
-import { CONSENT_VERSION, type SavedAnswer, type Screening } from "./rules";
+import { forgetClips } from "./clip-uploads";
+import { CONSENT_VERSION, type SavedAnswer, type Screening, VIDEO_CONSENT_VERSION } from "./rules";
 
 type NewScreening = components["schemas"]["CreateScreeningRequest"];
 type AnswerBody = components["schemas"]["AnswerRequest"];
@@ -164,6 +165,25 @@ export function useUploadTask(screeningId: number) {
         }),
       ),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: screeningKey(screeningId) }),
+  });
+}
+
+/** The parent's optional yes to short videos for the doctor (§4.10). No deletes every clip
+ *  already sent, so this tab forgets the ones still on their way too. */
+export function useSetVideoConsent(screeningId: number) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (allow: boolean) =>
+      unwrap(
+        api.PUT("/api/v1/screenings/{screening_id}/video-consent", {
+          params: { path: { screening_id: screeningId } },
+          body: allow ? { allow, version: VIDEO_CONSENT_VERSION } : { allow },
+        }),
+      ),
+    onSuccess: (_, allow) => {
+      if (!allow) forgetClips(screeningId);
+      return queryClient.invalidateQueries({ queryKey: screeningKey(screeningId) });
+    },
   });
 }
 

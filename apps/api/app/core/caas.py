@@ -15,6 +15,7 @@ shortcut can charge the same person twice.
 
 import logging
 import secrets
+from collections.abc import Callable
 from datetime import timedelta
 from decimal import Decimal, InvalidOperation
 from typing import Any
@@ -51,6 +52,17 @@ _FINAL = frozenset(
 _EXPIRED_CODES = frozenset({"E1851", "E1855"})
 
 
+# What a product does once its charge is `charged`, registered by the code that sells it, so
+# this module never imports bookings (COUNSELLING_SPEC §11). Runs inside `settle`, before the
+# caller commits, so the charge and its effect are saved together.
+ChargedHook = Callable[[Session, CaasCharge], None]
+_ON_CHARGED: dict[str, ChargedHook] = {}
+
+
+def on_charged(product_key: str, hook: ChargedHook) -> None:
+    _ON_CHARGED[product_key] = hook
+
+
 def new_external_trx_id() -> str:
     """Digits only, like AppLink's samples, and unique across reseeds: a reused id would be
     AppLink's E1337 (duplicate) against an old transaction."""
@@ -58,7 +70,10 @@ def new_external_trx_id() -> str:
 
 
 def products() -> list[Product]:
-    return list(PRODUCTS.values()) if applink.caas_configured() else []
+    """What can be bought on its own. A booking charge is started by booking, not from here."""
+    if not applink.caas_configured():
+        return []
+    return [p for p in PRODUCTS.values() if p.sold_alone]
 
 
 def get_charge(db: Session, user: User, charge_id: int) -> CaasCharge:
@@ -88,6 +103,25 @@ def _raise_for(code: str) -> ApiError:
         # Limited Production: only numbers on the portal's whitelist can be charged.
         return ApiError(403, "caas_number_not_allowed")
     return ApiError(503, "caas_unavailable")
+
+
+def start_standalone(
+    db: Session, user: User, product_key: str, confirmed_amount: str
+) -> CaasCharge:
+    """POST /payments/mobile: only products sold on their own."""
+    product = PRODUCTS.get(product_key)
+    if product is not None and not product.sold_alone and applink.caas_configured():
+        raise ApiError(404, "caas_product_unknown")
+    return start(db, user, product_key, confirmed_amount)
+
+
+def can_charge(user: User) -> bool:
+    """Whether a charge could be started for this user at all: CaaS on, a Banglalink number."""
+    return (
+        applink.caas_configured()
+        and bool(user.phone)
+        and applink_phone.is_banglalink(user.phone or "")
+    )
 
 
 def start(db: Session, user: User, product_key: str, confirmed_amount: str) -> CaasCharge:
@@ -236,5 +270,8 @@ def settle(db: Session, payload: dict[str, Any]) -> CaasCharge | None:
     else:
         charge.state = CaasChargeState.failed
     charge.settled_at = utcnow()
+    hook = _ON_CHARGED.get(charge.product)
+    if charge.state is CaasChargeState.charged and hook is not None:
+        hook(db, charge)
     logger.info("CaaS charge %s settled: %s", charge.external_trx_id, charge.state.value)
     return charge

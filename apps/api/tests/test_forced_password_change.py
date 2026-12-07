@@ -40,6 +40,9 @@ PUBLIC = {
     # The charging notification (COMPANION_SPEC §18.3): same secret, and it can only settle a
     # charge the parent already entered a code for.
     ("POST", "/api/v1/caas/charging-notification"),
+    # LiveKit's webhook (COUNSELLING_SPEC §7.4). No account either: it is signed with the API
+    # secret over the body's hash, and it can only record that someone joined or left a call.
+    ("POST", "/api/v1/calls/webhook"),
     # The 64 district codes: static reference data the sign-up and Settings pickers need.
     ("GET", "/api/v1/districts"),
 }

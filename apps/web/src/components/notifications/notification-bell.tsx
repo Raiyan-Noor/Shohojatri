@@ -2,14 +2,19 @@
 
 import { useQueryClient } from "@tanstack/react-query";
 import {
+  AlarmClock,
   BadgeCheck,
   Bell,
+  CalendarCheck,
+  CalendarX,
   CircleCheck,
   ClipboardList,
   Megaphone,
+  NotebookPen,
   NotebookText,
   RotateCcw,
   Rows3,
+  Ticket,
   UserPlus,
   XCircle,
   type LucideIcon,
@@ -37,6 +42,12 @@ const ICONS: Record<AppNotification["kind"], LucideIcon> = {
   screening_in_queue: ClipboardList,
   screening_approved: BadgeCheck,
   screening_retake_requested: RotateCcw,
+  // Counselling sessions (COUNSELLING_SPEC §3.2, §4.4, §9).
+  counselling_confirmed: CalendarCheck,
+  counselling_cancelled: CalendarX,
+  counselling_reminder: AlarmClock,
+  counselling_credit_returned: Ticket,
+  counselling_note_ready: NotebookPen,
 };
 
 /** Header bell with the in-app notification list (request received / approved / declined). */
@@ -146,16 +157,33 @@ function NotificationItem({ item, onDone }: { item: AppNotification; onDone: () 
     // snapshot, so it reads in the viewer's own without re-fetching the campaign.
     source: payload.source_name ?? "",
     title: (locale === "en" ? payload.title_en : payload.title_bn) ?? payload.title_en ?? "",
+    // Counselling: who the other person is, when, and who cancelled.
+    counsellor: payload.counsellor_name ?? "",
+    when: payload.starts_at
+      ? format.dateTime(new Date(payload.starts_at), {
+          weekday: "short",
+          day: "numeric",
+          month: "short",
+          hour: "numeric",
+          minute: "2-digit",
+        })
+      : "",
+    minutes: payload.minutes ?? 0,
+    by: payload.by ?? "",
   });
-  const target = !payload.child_id
-    ? me && homePathFor(me)
-    : item.kind === "access_request_received"
-      ? `/children/${payload.child_id}/care-team`
-      : item.kind === "log_added"
-        ? `/children/${payload.child_id}/timeline#log-${payload.log_id}`
-        : item.kind === "log_digest"
-          ? `/children/${payload.child_id}/timeline`
-          : me && homePathFor(me);
+  const target = payload.booking_id
+    ? `/counselling/bookings/${payload.booking_id}`
+    : item.kind === "counselling_credit_returned"
+      ? "/counselling"
+      : !payload.child_id
+        ? me && homePathFor(me)
+        : item.kind === "access_request_received"
+          ? `/children/${payload.child_id}/care-team`
+          : item.kind === "log_added"
+            ? `/children/${payload.child_id}/timeline#log-${payload.log_id}`
+            : item.kind === "log_digest"
+              ? `/children/${payload.child_id}/timeline`
+              : me && homePathFor(me);
 
   return (
     <li className="border-b border-border-1 last:border-b-0">

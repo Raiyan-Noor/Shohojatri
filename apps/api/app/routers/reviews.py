@@ -11,7 +11,7 @@ from datetime import timedelta
 from fastapi import APIRouter
 from sqlalchemy import func, select
 
-from app.core import audit, reviews
+from app.core import audit, clips, reviews
 from app.core.config import get_settings
 from app.core.deps import AdminUser, CurrentUser, DbSession
 from app.core.errors import ApiError
@@ -36,16 +36,20 @@ from app.models import (
 from app.models.base import utcnow
 from app.schemas.reviews import (
     ApproveRequest,
+    ClipChapter,
     NextStep,
     PanelStats,
     QueueItem,
     RetakeRequest,
     ReviewChild,
+    ReviewClip,
+    ReviewClipsOut,
     ReviewDraftOut,
     SaveDraftRequest,
     WithdrawRequest,
 )
 from app.schemas.users import OkResponse
+from app.storage import client as storage
 
 router = APIRouter(tags=["reviews"])
 
@@ -101,6 +105,39 @@ def release_review(access: ClaimedReview, db: DbSession) -> OkResponse:
 @router.get("/reviews/{review_id}", operation_id="getReviewDraft")
 def get_review(access: ClaimedReview) -> ReviewDraftOut:
     return _draft_out(access.review, access.screening, access.child)
+
+
+@router.get("/reviews/{review_id}/clips", operation_id="listReviewClips")
+def list_clips(access: ClaimedReview) -> ReviewClipsOut:
+    """The games' videos, for the claiming reviewer only (SCREENING_SPEC §4.10). Each URL is a
+    presigned GET that expires in half an hour; asking again is audited again, like every read
+    through `ClaimedReview`. Releasing the claim stops new URLs at once."""
+    screening = access.screening
+    store = storage.get_store()
+    consented = clips.has_video_consent(screening)
+    if store is None or not consented:
+        return ReviewClipsOut(video_consent=consented, expires_at=None, clips=[])
+    tasks = {row.task: row for row in screening.tasks}
+    out = []
+    for clip in screening.clips:
+        task = tasks.get(clip.task)
+        if clip.uploaded_at is None or task is None:
+            continue
+        out.append(
+            ReviewClip(
+                task=clip.task,
+                variant=task.variant,
+                content_type=clip.content_type,
+                duration_ms=clip.duration_ms,
+                url=store.download_url(clip.object_key, expires=clips.PLAY_URL_SECONDS),
+                chapters=_chapters((task.payload_json or {}).get("markers") or [], clip.offset_ms),
+            )
+        )
+    return ReviewClipsOut(
+        video_consent=True,
+        expires_at=utcnow() + timedelta(seconds=clips.PLAY_URL_SECONDS),
+        clips=out,
+    )
 
 
 @router.put("/reviews/{review_id}/draft", operation_id="saveReviewDraft")
@@ -259,6 +296,33 @@ def _reviewer_out(db: DbSession, user: User) -> object:
         claimed=int(claimed or 0),
         approved=int(approved or 0),
     )
+
+
+CHAPTER_TYPES = {"prompt", "cue", "response_window", "stimulus", "something_wrong"}
+
+
+def _chapters(markers: list[dict[str, object]], offset_ms: int) -> list[ClipChapter]:
+    """The task's own markers, moved onto the video's clock. They are what the scorer measured
+    from, so jumping to one shows the doctor the moment behind a number."""
+    out = []
+    for marker in markers:
+        if marker.get("type") not in CHAPTER_TYPES:
+            continue
+        at = max(0.0, (float(marker["t"]) - offset_ms) / 1000)  # type: ignore[arg-type]
+        side = marker.get("side") or marker.get("social_side")
+        out.append(
+            ClipChapter.model_validate(
+                {
+                    "at": round(at, 1),
+                    "type": marker["type"],
+                    "trial": marker.get("trial"),
+                    "side": side,
+                    "action": marker.get("action"),
+                    "attempt": marker.get("attempt"),
+                }
+            )
+        )
+    return out
 
 
 def _steps_json(steps: list[NextStep]) -> list[dict[str, str]]:

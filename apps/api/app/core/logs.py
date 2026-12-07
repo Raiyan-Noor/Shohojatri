@@ -14,8 +14,9 @@ from app.core.permissions import ChildAccess, Holder, Need
 from app.models import Log, LogType, LogVisibility
 
 EDIT_WINDOW = timedelta(hours=24)
-# Written by the app itself (monthly check-in, B13), never typed in.
-SYSTEM_TYPES = frozenset({LogType.check_in})
+# Written by the app itself, never typed in: the monthly check-in (B13) and a counselling
+# note the parent added to the timeline (COUNSELLING_SPEC §9).
+SYSTEM_TYPES = frozenset({LogType.check_in, LogType.counselling_note})
 # Clock skew between a phone and the server.
 FUTURE_SLACK = timedelta(minutes=5)
 

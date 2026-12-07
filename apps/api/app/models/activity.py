@@ -26,6 +26,13 @@ class NotificationKind(StrEnum):
     screening_in_queue = "screening_in_queue"
     screening_approved = "screening_approved"
     screening_retake_requested = "screening_retake_requested"
+    # Counselling sessions (COUNSELLING_SPEC §3.2, §4.4, §9). Payloads name the other person
+    # and the start time; a counsellor's never carries more of the child than the first name.
+    counselling_confirmed = "counselling_confirmed"
+    counselling_cancelled = "counselling_cancelled"
+    counselling_reminder = "counselling_reminder"
+    counselling_credit_returned = "counselling_credit_returned"
+    counselling_note_ready = "counselling_note_ready"
 
 
 class Notification(Base):

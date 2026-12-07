@@ -9,6 +9,7 @@ import {
   Hourglass,
   KeyRound,
   Megaphone,
+  MessagesSquare,
   Plus,
   type LucideIcon,
 } from "lucide-react";
@@ -49,6 +50,10 @@ export function SpecialistsAdmin() {
           <p className="mt-1 mb-0 text-body text-text-2">{t("subtitle")}</p>
         </div>
         <div className="flex flex-wrap gap-3">
+          <Link href="/admin/counselling" className={buttonClasses({ variant: "secondary" })}>
+            <MessagesSquare aria-hidden className="size-5" />
+            {t("counselling")}
+          </Link>
           <Link href="/admin/campaigns" className={buttonClasses({ variant: "secondary" })}>
             <Megaphone aria-hidden className="size-5" />
             {tCampaigns("title")}

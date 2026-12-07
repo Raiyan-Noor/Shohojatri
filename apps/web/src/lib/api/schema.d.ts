@@ -882,7 +882,8 @@ export interface paths {
         /**
          * Delete Screening
          * @description The consent promise: the parent can delete a screening at any time, answers and
-         *     measurements included — even one a doctor is in the middle of reviewing.
+         *     measurements and videos included — even one a doctor is in the middle of reviewing. The
+         *     videos leave the bucket first (`clips.delete_clips`).
          */
         delete: operations["deleteScreening"];
         options?: never;
@@ -1074,6 +1075,68 @@ export interface paths {
          *     every answer kept, and only the flagged activities are done over.
          */
         post: operations["startRetake"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/screenings/{screening_id}/video-consent": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set Video Consent
+         * @description Yes is asked for separately from the main consent, before the games, and is never a
+         *     default. No — at any point before sending — deletes every clip already uploaded.
+         */
+        put: operations["setVideoConsent"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/screenings/{screening_id}/tasks/{task}/clip": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start Clip Upload
+         * @description Step 1: announce the video of a game whose measurements were just uploaded. Any earlier
+         *     video of that game is deleted first: one clip per game.
+         */
+        post: operations["startClipUpload"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/screenings/{screening_id}/clips/{clip_id}/complete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Complete Clip Upload
+         * @description Step 2: the browser says the PUT succeeded; the API checks the bucket agrees.
+         */
+        post: operations["completeClipUpload"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1468,6 +1531,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/reviews/{review_id}/clips": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Clips
+         * @description The games' videos, for the claiming reviewer only (SCREENING_SPEC §4.10). Each URL is a
+         *     presigned GET that expires in half an hour; asking again is audited again, like every read
+         *     through `ClaimedReview`. Releasing the claim stops new URLs at once.
+         */
+        get: operations["listReviewClips"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/reviews/{review_id}/draft": {
         parameters: {
             query?: never;
@@ -1661,6 +1746,426 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/counselling/counsellors": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Counsellors */
+        get: operations["listCounsellors"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/counselling/counsellors/{counsellor_id}/slots": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Slots */
+        get: operations["listCounsellorSlots"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/counselling/counsellors/{counsellor_id}/terms": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Terms
+         * @description How a booking would be paid, shown with the consent before any OTP (§3.2 step 5).
+         */
+        get: operations["getBookingTerms"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/counselling/bookings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Bookings
+         * @description The parent's own bookings, or the counsellor's, newest first.
+         */
+        get: operations["listBookings"];
+        put?: never;
+        /** Create Booking */
+        post: operations["createBooking"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/counselling/bookings/{booking_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Booking */
+        get: operations["getBooking"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/counselling/bookings/{booking_id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Cancel Booking */
+        post: operations["cancelBooking"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/counselling/bookings/{booking_id}/join": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Join Call
+         * @description Only inside the window: 10 minutes before the start to 15 after the end (§7.2).
+         */
+        post: operations["joinCall"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/counselling/bookings/{booking_id}/report-problem": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Report Problem */
+        post: operations["reportProblem"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/counselling/bookings/{booking_id}/correct": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Correct Outcome */
+        post: operations["correctOutcome"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/counselling/bookings/{booking_id}/brief": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Brief */
+        get: operations["getSessionBrief"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/counselling/bookings/{booking_id}/note": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Save Note */
+        put: operations["saveSessionNote"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/counselling/bookings/{booking_id}/note/add-to-timeline": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Add Note To Timeline */
+        post: operations["addNoteToTimeline"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/counselling/credits": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Credits */
+        get: operations["listCredits"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/counselling/me/profile": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Profile */
+        get: operations["getCounsellorProfile"];
+        /**
+         * Update Profile
+         * @description Booked sessions keep the fee and length they were booked with.
+         */
+        put: operations["updateCounsellorProfile"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/counselling/me/availability": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Availability */
+        get: operations["getAvailability"];
+        /**
+         * Set Availability
+         * @description Replaces the weekly schedule. Existing bookings are kept; only new slots change.
+         */
+        put: operations["setAvailability"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/counselling/me/time-off": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Time Off */
+        get: operations["getTimeOff"];
+        /**
+         * Set Time Off
+         * @description Replaces the list. Past ranges are dropped; booked sessions inside a new range stay
+         *     booked until the counsellor cancels them.
+         */
+        put: operations["setTimeOff"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/calls/webhook": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Calls Webhook
+         * @description Who joined and left, signed by LiveKit with the API secret. Unsigned, forged or
+         *     tampered calls are refused; a repeated event is recorded once.
+         */
+        post: operations["callsWebhook"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/counselling/counsellors": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Counsellors
+         * @description Every active specialist, on the panel or not, so the admin can add them.
+         */
+        get: operations["listCounsellorsAdmin"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/users/{user_id}/counsellor": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set Counsellor
+         * @description On: needs a registration number (shown to parents and on the note) and, the first time,
+         *     a fee. Off: their upcoming sessions are cancelled and every ৳10 goes back as a credit.
+         */
+        put: operations["setCounsellor"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/counselling/statement": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Statement
+         * @description Per counsellor, per month (Bangladesh time): sessions by outcome and the ৳10 credits
+         *     applied, which is what settling with doctors is worked out from (OPEN_QUESTIONS #31).
+         */
+        get: operations["getCounsellingStatement"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/counselling/credits/{credit_id}/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Restore Credit
+         * @description How a dispute is settled: a forfeited ৳10 goes back to the parent (§5). Audit-logged
+         *     against the child, so the parent sees it in the activity feed.
+         */
+        post: operations["restoreCredit"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/payments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Charges
+         * @description Every CaaS charge and its state, newest first, for reconciling `unknown` rows with
+         *     AppLink (COMPANION_SPEC §18.4).
+         */
+        get: operations["listCaasChargesAdmin"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/demo/screening-tasks/{fixture_task}": {
         parameters: {
             query?: never;
@@ -1731,6 +2236,33 @@ export interface components {
             at: string;
             /** Count */
             count: number;
+        };
+        /** AddToTimelineRequest */
+        AddToTimelineRequest: {
+            visibility: components["schemas"]["LogVisibility"];
+        };
+        /** AdminChargeOut */
+        AdminChargeOut: {
+            /** Id */
+            id: number;
+            /** Product */
+            product: string;
+            /** Amount */
+            amount: string;
+            state: components["schemas"]["CaasChargeState"];
+            /** Status Code */
+            status_code: string | null;
+            /** User Name */
+            user_name: string;
+            /** Booking Id */
+            booking_id: number | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Settled At */
+            settled_at: string | null;
         };
         /** AnswerOut */
         AnswerOut: {
@@ -1819,6 +2351,21 @@ export interface components {
             /** Score */
             score: number;
         };
+        /** AvailabilityBlock */
+        AvailabilityBlock: {
+            /** Weekday */
+            weekday: number;
+            /**
+             * Start
+             * Format: time
+             */
+            start: string;
+            /**
+             * End
+             * Format: time
+             */
+            end: string;
+        };
         /** BatchOut */
         BatchOut: {
             /** Sent */
@@ -1829,6 +2376,170 @@ export interface components {
             skipped: number;
             /** Remaining */
             remaining: number;
+        };
+        /** BookingChild */
+        BookingChild: {
+            /** Id */
+            id: number | null;
+            /** Name */
+            name: string;
+            /** Age Months */
+            age_months: number;
+        };
+        /** BookingCreated */
+        BookingCreated: {
+            booking: components["schemas"]["BookingOut"];
+            charge: components["schemas"]["ChargeRef"] | null;
+        };
+        /** BookingOut */
+        BookingOut: {
+            /** Id */
+            id: number;
+            viewer: components["schemas"]["CallSide"];
+            state: components["schemas"]["BookingState"];
+            /**
+             * Starts At
+             * Format: date-time
+             */
+            starts_at: string;
+            /**
+             * Ends At
+             * Format: date-time
+             */
+            ends_at: string;
+            counsellor: components["schemas"]["BookingPerson"];
+            /** Parent Name */
+            parent_name: string | null;
+            child: components["schemas"]["BookingChild"];
+            /** Reason */
+            reason: string | null;
+            /** Share Brief */
+            share_brief: boolean;
+            payment: components["schemas"]["BookingPayment"];
+            waived_reason: components["schemas"]["WaivedReason"] | null;
+            charge: components["schemas"]["ChargeRef"] | null;
+            fee: components["schemas"]["FeeOut"];
+            credit_state: components["schemas"]["CreditState"] | null;
+            /** Hold Expires At */
+            hold_expires_at: string | null;
+            /**
+             * Join Opens At
+             * Format: date-time
+             */
+            join_opens_at: string;
+            /**
+             * Join Closes At
+             * Format: date-time
+             */
+            join_closes_at: string;
+            /**
+             * Cancel Free Until
+             * Format: date-time
+             */
+            cancel_free_until: string;
+            /** Correctable Until */
+            correctable_until: string | null;
+            /** Problems */
+            problems: components["schemas"]["ProblemOut"][];
+            note: components["schemas"]["NoteOut"] | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+        };
+        /**
+         * BookingPayment
+         * @enum {string}
+         */
+        BookingPayment: "credit" | "charge" | "waived";
+        /** BookingPerson */
+        BookingPerson: {
+            /** Name */
+            name: string;
+            /** Specialty */
+            specialty: string | null;
+            /** Organisation */
+            organisation: string | null;
+            /** Registration No */
+            registration_no: string | null;
+        };
+        /**
+         * BookingState
+         * @enum {string}
+         */
+        BookingState: "held" | "confirmed" | "completed" | "cancelled_by_parent" | "cancelled_by_counsellor" | "no_show_parent" | "no_show_counsellor" | "interrupted" | "expired";
+        /**
+         * BookingTerms
+         * @description How this booking would be paid, shown with the consent before any OTP (§3.2, §8).
+         */
+        BookingTerms: {
+            /** Fee Bdt */
+            fee_bdt: number;
+            payment: components["schemas"]["BookingPayment"];
+            waived_reason: components["schemas"]["WaivedReason"] | null;
+            /** Amount */
+            amount: string;
+            /** Paid At Booking */
+            paid_at_booking: number;
+            /** Left To Pay */
+            left_to_pay: number;
+            /** Cancel Free Hours */
+            cancel_free_hours: number;
+            /** Call Region */
+            call_region: string | null;
+        };
+        /** BriefChild */
+        BriefChild: {
+            /** Name */
+            name: string;
+            /** Age Months */
+            age_months: number;
+            /** Sex */
+            sex: string | null;
+        };
+        /** BriefGoal */
+        BriefGoal: {
+            /** Title */
+            title: string;
+            /** Domain */
+            domain: string;
+        };
+        /**
+         * BriefScreening
+         * @description The signed result: the reviewing doctor's class and words. Never the AI draft.
+         */
+        BriefScreening: {
+            confirmed_class: components["schemas"]["RiskClass"];
+            /** Narrative */
+            narrative: string | null;
+            narrative_locale: components["schemas"]["Locale"] | null;
+            /** Strengths Text */
+            strengths_text: string | null;
+            /** Signer Name */
+            signer_name: string;
+            /** Signer Registration No */
+            signer_registration_no: string;
+            /** Signer Specialty */
+            signer_specialty?: string | null;
+            /** Signer Organisation */
+            signer_organisation?: string | null;
+            /**
+             * Signed At
+             * Format: date-time
+             */
+            signed_at: string;
+        };
+        /** BriefSection */
+        BriefSection: {
+            /** Id */
+            id: string;
+            /** Title Bn */
+            title_bn: string;
+            /** Title En */
+            title_en: string;
+            /** Answers */
+            answers: string[];
         };
         /**
          * CaasChargeOut
@@ -1873,6 +2584,11 @@ export interface components {
              */
             currency?: string;
         };
+        /**
+         * CallSide
+         * @enum {string}
+         */
+        CallSide: "parent" | "counsellor";
         /**
          * CampaignAudience
          * @enum {string}
@@ -1987,6 +2703,12 @@ export interface components {
             version: string;
             /** Sections */
             sections: components["schemas"]["SectionOut"][];
+        };
+        /** ChargeRef */
+        ChargeRef: {
+            /** Id */
+            id: number;
+            state: components["schemas"]["CaasChargeState"];
         };
         /** ChatMessageOut */
         ChatMessageOut: {
@@ -2105,6 +2827,13 @@ export interface components {
              * @default false
              */
             caas_available?: boolean;
+            /**
+             * Counselling Available
+             * @default false
+             */
+            counselling_available?: boolean;
+            /** Counselling Region */
+            counselling_region?: string | null;
         };
         /**
          * ClinicalReportOut
@@ -2161,6 +2890,58 @@ export interface components {
             ai_class: components["schemas"]["RiskClass"] | null;
             /** Clinical Note */
             clinical_note: string | null;
+        };
+        /**
+         * ClipChapter
+         * @description A moment worth jumping to in a game's video: a call, a cue, a response window.
+         */
+        ClipChapter: {
+            /** At */
+            at: number;
+            /**
+             * Type
+             * @enum {string}
+             */
+            type: "prompt" | "cue" | "response_window" | "stimulus" | "something_wrong";
+            /** Trial */
+            trial?: number | null;
+            /** Side */
+            side?: ("left" | "right") | null;
+            /** Action */
+            action?: string | null;
+            /** Attempt */
+            attempt?: number | null;
+        };
+        /** ClipUploadOut */
+        ClipUploadOut: {
+            /** Clip Id */
+            clip_id: number;
+            /** Upload Url */
+            upload_url: string;
+            /** Headers */
+            headers: {
+                [key: string]: string;
+            };
+            /** Expires In */
+            expires_in: number;
+        };
+        /**
+         * ClipUploadRequest
+         * @description Announces one game's video. The API answers with a presigned URL for exactly this many
+         *     bytes of exactly this type.
+         */
+        ClipUploadRequest: {
+            /**
+             * Content Type
+             * @enum {string}
+             */
+            content_type: "video/webm" | "video/mp4";
+            /** Size Bytes */
+            size_bytes: number;
+            /** Duration Ms */
+            duration_ms: number;
+            /** Offset Ms */
+            offset_ms: number;
         };
         /** CompanionChatRequest */
         CompanionChatRequest: {
@@ -2232,12 +3013,108 @@ export interface components {
              */
             updated_at: string;
         };
+        /** CorrectRequest */
+        CorrectRequest: {
+            /**
+             * Outcome
+             * @enum {string}
+             */
+            outcome: "completed" | "interrupted";
+        };
+        /** CounsellorAdminOut */
+        CounsellorAdminOut: {
+            /** User Id */
+            user_id: number;
+            /** Name */
+            name: string;
+            /** Specialty */
+            specialty: string | null;
+            /** Registration No */
+            registration_no: string | null;
+            /** Counsellor Since */
+            counsellor_since: string | null;
+            /** Fee Bdt */
+            fee_bdt: number | null;
+            /** Session Minutes */
+            session_minutes: number | null;
+            /** Active */
+            active: boolean | null;
+            /** Upcoming */
+            upcoming: number;
+        };
+        /**
+         * CounsellorCard
+         * @description What a parent sees before booking (§3.2 step 1).
+         */
+        CounsellorCard: {
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+            /** Specialty */
+            specialty: string | null;
+            /** Organisation */
+            organisation: string | null;
+            /** Registration No */
+            registration_no: string | null;
+            /** Languages */
+            languages: components["schemas"]["Locale"][];
+            /** Fee Bdt */
+            fee_bdt: number;
+            /** Session Minutes */
+            session_minutes: number;
+            /** Next Slots */
+            next_slots: string[];
+        };
+        /** CounsellorProfileOut */
+        CounsellorProfileOut: {
+            /** Fee Bdt */
+            fee_bdt: number;
+            /** Session Minutes */
+            session_minutes: number;
+            /** Languages */
+            languages: components["schemas"]["Locale"][];
+            /** Active */
+            active: boolean;
+            /** Name */
+            name: string;
+            /** Registration No */
+            registration_no: string | null;
+        };
         /** CreateAccessRequest */
         CreateAccessRequest: {
             /** Child Code */
             child_code: string;
             /** Message */
             message?: string | null;
+        };
+        /** CreateBookingRequest */
+        CreateBookingRequest: {
+            /** Counsellor Id */
+            counsellor_id: number;
+            /** Child Id */
+            child_id: number;
+            /**
+             * Starts At
+             * Format: date-time
+             */
+            starts_at: string;
+            /** Reason */
+            reason?: string | null;
+            /**
+             * Share Brief
+             * @default false
+             */
+            share_brief?: boolean;
+            /** Fee Shown */
+            fee_shown: number;
+            /** Amount Shown */
+            amount_shown: string;
+            /**
+             * Consent
+             * @constant
+             */
+            consent: true;
         };
         /** CreateCampaignRequest */
         CreateCampaignRequest: {
@@ -2353,6 +3230,32 @@ export interface components {
             /** Temporary Password */
             temporary_password: string;
         };
+        /** CreditOut */
+        CreditOut: {
+            /** Id */
+            id: number;
+            /** Amount */
+            amount: string;
+            state: components["schemas"]["CreditState"];
+            /** Booking Id */
+            booking_id: number | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+        };
+        /** CreditRef */
+        CreditRef: {
+            /** Id */
+            id: number;
+            state: components["schemas"]["CreditState"];
+        };
+        /**
+         * CreditState
+         * @enum {string}
+         */
+        CreditState: "held" | "applied" | "available" | "forfeited";
         /**
          * DemoTask
          * @description `upload` is posted unchanged to `POST /screenings/{id}/tasks/{task}`.
@@ -2448,6 +3351,18 @@ export interface components {
         /** ExplainRequest */
         ExplainRequest: {
             locale: components["schemas"]["Locale"];
+        };
+        /**
+         * FeeOut
+         * @description "Doctor's fee ৳500 · paid at booking ৳10 · pay the doctor ৳490" (§5).
+         */
+        FeeOut: {
+            /** Fee Bdt */
+            fee_bdt: number;
+            /** Paid At Booking */
+            paid_at_booking: number;
+            /** Left To Pay */
+            left_to_pay: number;
         };
         /**
          * Finding
@@ -2666,6 +3581,18 @@ export interface components {
          * @enum {string}
          */
         ItemType: "freq" | "communication" | "regression" | "hearing";
+        /** JoinOut */
+        JoinOut: {
+            /** Url */
+            url: string;
+            /** Token */
+            token: string;
+            /**
+             * Expires At
+             * Format: date-time
+             */
+            expires_at: string;
+        };
         /** JointAttentionTrial */
         JointAttentionTrial: {
             /**
@@ -2805,7 +3732,7 @@ export interface components {
          * LogType
          * @enum {string}
          */
-        LogType: "observation" | "progress" | "concern" | "milestone" | "therapy_session" | "school_day" | "clinical_note" | "activity_done" | "check_in";
+        LogType: "observation" | "progress" | "concern" | "milestone" | "therapy_session" | "school_day" | "clinical_note" | "activity_done" | "check_in" | "counselling_note";
         /**
          * LogVisibility
          * @enum {string}
@@ -2894,11 +3821,46 @@ export interface components {
             /** Text */
             text: string | null;
         };
+        /** NoteOut */
+        NoteOut: {
+            /** Text */
+            text: string;
+            /** Author Name */
+            author_name: string;
+            /** Author Registration No */
+            author_registration_no: string | null;
+            /** Author Specialty */
+            author_specialty: string | null;
+            /** Author Organisation */
+            author_organisation: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /**
+             * Editable Until
+             * Format: date-time
+             */
+            editable_until: string;
+            /** Timeline Log Id */
+            timeline_log_id: number | null;
+        };
+        /** NoteRequest */
+        NoteRequest: {
+            /** Text */
+            text: string;
+        };
         /**
          * NotificationKind
          * @enum {string}
          */
-        NotificationKind: "access_request_received" | "access_request_approved" | "access_request_declined" | "log_added" | "log_digest" | "campaign" | "screening_in_queue" | "screening_approved" | "screening_retake_requested";
+        NotificationKind: "access_request_received" | "access_request_approved" | "access_request_declined" | "log_added" | "log_digest" | "campaign" | "screening_in_queue" | "screening_approved" | "screening_retake_requested" | "counselling_confirmed" | "counselling_cancelled" | "counselling_reminder" | "counselling_credit_returned" | "counselling_note_ready";
         /** NotificationList */
         NotificationList: {
             /** Items */
@@ -2949,6 +3911,16 @@ export interface components {
             title_bn?: string | null;
             /** Title En */
             title_en?: string | null;
+            /** Booking Id */
+            booking_id?: number | null;
+            /** Starts At */
+            starts_at?: string | null;
+            /** Counsellor Name */
+            counsellor_name?: string | null;
+            /** By */
+            by?: string | null;
+            /** Minutes */
+            minutes?: number | null;
         };
         /** OkResponse */
         OkResponse: {
@@ -3229,6 +4201,22 @@ export interface components {
                 number
             ] | null;
         };
+        /** ProblemOut */
+        ProblemOut: {
+            by: components["schemas"]["CallSide"];
+            /** Text */
+            text: string;
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+        };
+        /** ProblemRequest */
+        ProblemRequest: {
+            /** Text */
+            text: string;
+        };
         /** QuestionOut */
         QuestionOut: {
             /** Id */
@@ -3490,6 +4478,37 @@ export interface components {
             dob: string;
             sex: components["schemas"]["Sex"] | null;
         };
+        /** ReviewClip */
+        ReviewClip: {
+            /**
+             * Task
+             * @enum {string}
+             */
+            task: "rtn" | "joint_attention" | "imitation" | "gaze_preference" | "free_play";
+            /** Variant */
+            variant: string | null;
+            /** Content Type */
+            content_type: string;
+            /** Duration Ms */
+            duration_ms: number;
+            /** Url */
+            url: string;
+            /** Chapters */
+            chapters: components["schemas"]["ClipChapter"][];
+        };
+        /**
+         * ReviewClipsOut
+         * @description The games' videos, for the claiming reviewer only (SCREENING_SPEC §4.10, §8). Empty with
+         *     `video_consent: false` when the parent chose measurements only.
+         */
+        ReviewClipsOut: {
+            /** Video Consent */
+            video_consent: boolean;
+            /** Expires At */
+            expires_at: string | null;
+            /** Clips */
+            clips: components["schemas"]["ReviewClip"][];
+        };
         /**
          * ReviewDecision
          * @enum {string}
@@ -3691,6 +4710,10 @@ export interface components {
             answers: components["schemas"]["AnswerOut"][];
             /** Tasks */
             tasks: components["schemas"]["TaskOut"][];
+            /** Video Available */
+            video_available: boolean;
+            /** Video Consent */
+            video_consent: boolean;
         };
         /**
          * ScreeningStatus
@@ -3749,6 +4772,24 @@ export interface components {
             title_bn: string;
             /** Questions */
             questions: components["schemas"]["QuestionOut"][];
+        };
+        /** SessionBriefOut */
+        SessionBriefOut: {
+            child: components["schemas"]["BriefChild"];
+            /** Diagnosis */
+            diagnosis: string | null;
+            /** Characteristics */
+            characteristics: components["schemas"]["BriefSection"][];
+            /** Goals */
+            goals: components["schemas"]["BriefGoal"][];
+            screening: components["schemas"]["BriefScreening"] | null;
+        };
+        /** SetCounsellorRequest */
+        SetCounsellorRequest: {
+            /** On */
+            on: boolean;
+            /** Fee Bdt */
+            fee_bdt?: number | null;
         };
         /**
          * Sex
@@ -3874,6 +4915,11 @@ export interface components {
             /** @default bn */
             preferred_locale?: components["schemas"]["Locale"];
         };
+        /** SlotList */
+        SlotList: {
+            /** Slots */
+            slots: string[];
+        };
         /**
          * SmsCost
          * @description What one SMS of this campaign costs to send, per language.
@@ -3939,6 +4985,64 @@ export interface components {
             /** Amount */
             amount: string;
         };
+        /** Statement */
+        Statement: {
+            /** Month */
+            month: string;
+            /** Rows */
+            rows: components["schemas"]["StatementRow"][];
+            /** Bookings */
+            bookings: components["schemas"]["StatementBooking"][];
+        };
+        /** StatementBooking */
+        StatementBooking: {
+            /** Id */
+            id: number;
+            /** Counsellor Name */
+            counsellor_name: string;
+            /** Parent Name */
+            parent_name: string;
+            /**
+             * Starts At
+             * Format: date-time
+             */
+            starts_at: string;
+            state: components["schemas"]["BookingState"];
+            payment: components["schemas"]["BookingPayment"];
+            waived_reason: components["schemas"]["WaivedReason"] | null;
+            /** Fee Bdt */
+            fee_bdt: number;
+            credit: components["schemas"]["CreditRef"] | null;
+            /** Problems */
+            problems: components["schemas"]["ProblemOut"][];
+        };
+        /** StatementRow */
+        StatementRow: {
+            /** Counsellor Id */
+            counsellor_id: number;
+            /** Name */
+            name: string;
+            /** Registration No */
+            registration_no: string | null;
+            /** Sessions */
+            sessions: number;
+            /** Completed */
+            completed: number;
+            /** Interrupted */
+            interrupted: number;
+            /** No Show Parent */
+            no_show_parent: number;
+            /** No Show Counsellor */
+            no_show_counsellor: number;
+            /** Cancelled By Parent */
+            cancelled_by_parent: number;
+            /** Cancelled By Counsellor */
+            cancelled_by_counsellor: number;
+            /** Credits Applied */
+            credits_applied: number;
+            /** Credits Applied Bdt */
+            credits_applied_bdt: number;
+        };
         /**
          * SubmitScreeningRequest
          * @description `review_consent` is the parent authorising a panel doctor to read this screening's
@@ -3980,6 +5084,11 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
+            /**
+             * Clip
+             * @default false
+             */
+            clip?: boolean;
         };
         /** TaskQuality */
         TaskQuality: {
@@ -4056,6 +5165,39 @@ export interface components {
             /** Temporary Password */
             temporary_password: string;
         };
+        /** TimeOffIn */
+        TimeOffIn: {
+            /**
+             * Starts At
+             * Format: date-time
+             */
+            starts_at: string;
+            /**
+             * Ends At
+             * Format: date-time
+             */
+            ends_at: string;
+        };
+        /** TimeOffOut */
+        TimeOffOut: {
+            /**
+             * Starts At
+             * Format: date-time
+             */
+            starts_at: string;
+            /**
+             * Ends At
+             * Format: date-time
+             */
+            ends_at: string;
+            /** Id */
+            id: number;
+        };
+        /** TimelineAdded */
+        TimelineAdded: {
+            /** Log Id */
+            log_id: number;
+        };
         /**
          * UpdateCampaignRequest
          * @description Every field optional; only a draft can be edited.
@@ -4083,6 +5225,20 @@ export interface components {
             roles?: components["schemas"]["Role"][] | null;
             /** Send Sms */
             send_sms?: boolean | null;
+        };
+        /** UpdateCounsellorProfile */
+        UpdateCounsellorProfile: {
+            /** Fee Bdt */
+            fee_bdt: number;
+            /**
+             * Session Minutes
+             * @enum {integer}
+             */
+            session_minutes: 20 | 30 | 45;
+            /** Languages */
+            languages: components["schemas"]["Locale"][];
+            /** Active */
+            active: boolean;
         };
         /** UpdateGrant */
         UpdateGrant: {
@@ -4162,12 +5318,30 @@ export interface components {
             sms_stopped_at?: string | null;
             /** Panel Reviewer Since */
             panel_reviewer_since?: string | null;
+            /** Counsellor Since */
+            counsellor_since?: string | null;
         };
         /** VerifyCaasChargeRequest */
         VerifyCaasChargeRequest: {
             /** Otp */
             otp: string;
         };
+        /**
+         * VideoConsentRequest
+         * @description The parent's optional yes (or a later no) to short videos of the games for the doctor.
+         *     Saying no deletes every clip already sent.
+         */
+        VideoConsentRequest: {
+            /** Allow */
+            allow: boolean;
+            /** Version */
+            version?: string | null;
+        };
+        /**
+         * WaivedReason
+         * @enum {string}
+         */
+        WaivedReason: "free_session" | "caas_off" | "operator" | "no_phone";
         /** WithdrawRequest */
         WithdrawRequest: {
             /** Reason */
@@ -6330,6 +7504,109 @@ export interface operations {
             };
         };
     };
+    setVideoConsent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                screening_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VideoConsentRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OkResponse"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    startClipUpload: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                task: "rtn" | "joint_attention" | "imitation" | "gaze_preference" | "free_play";
+                screening_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ClipUploadRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClipUploadOut"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    completeClipUpload: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                clip_id: number;
+                screening_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OkResponse"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     smsInbound: {
         parameters: {
             query?: never;
@@ -6970,6 +8247,37 @@ export interface operations {
             };
         };
     };
+    listReviewClips: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                review_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewClipsOut"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     saveReviewDraft: {
         parameters: {
             query?: never;
@@ -7320,6 +8628,825 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ChatSuggestionsOut"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    listCounsellors: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CounsellorCard"][];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    listCounsellorSlots: {
+        parameters: {
+            query?: {
+                from?: string | null;
+                to?: string | null;
+            };
+            header?: never;
+            path: {
+                counsellor_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SlotList"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    getBookingTerms: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                counsellor_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BookingTerms"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    listBookings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BookingOut"][];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    createBooking: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateBookingRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BookingCreated"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    getBooking: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                booking_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BookingOut"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    cancelBooking: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                booking_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BookingOut"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    joinCall: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                booking_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JoinOut"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    reportProblem: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                booking_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProblemRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BookingOut"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    correctOutcome: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                booking_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CorrectRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BookingOut"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    getSessionBrief: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                booking_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SessionBriefOut"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    saveSessionNote: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                booking_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NoteRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BookingOut"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    addNoteToTimeline: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                booking_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AddToTimelineRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TimelineAdded"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    listCredits: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CreditOut"][];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    getCounsellorProfile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CounsellorProfileOut"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    updateCounsellorProfile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateCounsellorProfile"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CounsellorProfileOut"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    getAvailability: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AvailabilityBlock"][];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    setAvailability: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AvailabilityBlock"][];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AvailabilityBlock"][];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    getTimeOff: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TimeOffOut"][];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    setTimeOff: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TimeOffIn"][];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TimeOffOut"][];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    callsWebhook: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OkResponse"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    listCounsellorsAdmin: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CounsellorAdminOut"][];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    setCounsellor: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                user_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetCounsellorRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CounsellorAdminOut"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    getCounsellingStatement: {
+        parameters: {
+            query?: {
+                month?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Statement"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    restoreCredit: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                credit_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CreditRef"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    listCaasChargesAdmin: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminChargeOut"][];
                 };
             };
             /** @description Error */

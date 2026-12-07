@@ -22,3 +22,7 @@ class ClientConfig(BaseModel):
     sms_available: bool = False
     # Whether mobile-balance payments (CaaS) are switched on (COMPANION_SPEC §18).
     caas_available: bool = False
+    # Whether counselling sessions are offered (COUNSELLING_SPEC §7.1): LiveKit configured.
+    counselling_available: bool = False
+    # Where call audio and video travel, named on the consent screen (OPEN_QUESTIONS #36).
+    counselling_region: str | None = None

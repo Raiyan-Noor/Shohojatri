@@ -10,6 +10,7 @@ import { QuickLog } from "@/components/logs/quick-log";
 import { InstallAppCard } from "@/components/pwa/install-app-card";
 import { ChildScreeningLink, ScreenHero } from "@/components/screening/screening-home";
 import { buttonClasses } from "@/components/ui/button";
+import { CounsellingCard } from "@/components/counselling/counselling-card";
 import { ChildCard } from "@/components/ui/child-card";
 import { StateView } from "@/components/ui/state-view";
 import { useMe } from "@/lib/auth/session";
@@ -43,6 +44,8 @@ export function ParentHome() {
       </h1>
 
       <ScreenHero />
+
+      <CounsellingCard />
 
       <InstallAppCard />
 

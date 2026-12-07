@@ -19,15 +19,19 @@ from app.scoring.items import OTHER, Item
 # when it changes, the web bumps its version and the new version is added here. Older versions
 # stay accepted only while a deployed web build can still show them — so a screening already in
 # flight on an old build doesn't 409 mid-questionnaire.
-CONSENT_VERSIONS = frozenset({"screening-consent-1", "screening-consent-3"})
-# Version 3 is the first to say a doctor on the Shohojatri panel reviews the measurements and
-# writes the result. Version 1 stays accepted so a screening already in flight on an older web
-# build doesn't 409 mid-questionnaire, but `submit` requires the current text: a parent must not
-# be sent to a doctor under a consent that never mentioned one.
+CONSENT_VERSIONS = frozenset({"screening-consent-1", "screening-consent-3", "screening-consent-4"})
+# Version 4 is current. Its third point no longer says picture and sound are *never* sent: it
+# says they stay on the phone unless the parent separately agrees to short videos for the doctor
+# (SCREENING_SPEC §4.10). That separate yes is `video-consent-1` (core/clips.py), and it is only
+# offered on a version-4 screening, because version 3 promised the opposite.
 #
-# (Version 2 was briefly the recording consent. Recording was cut before any real use — see
-# OPEN_QUESTIONS #30 — so the number is retired rather than reused, and nothing accepts it.)
-CURRENT_CONSENT_VERSION = "screening-consent-3"
+# Version 3 is still enough to *submit*: it promised no video, and a version-3 screening gets
+# none, so its promise stays true. Version 1 never mentioned a doctor, so `submit` refuses it.
+#
+# (Version 2 was briefly the first recording consent, cut before any real use. The number is
+# retired rather than reused, and nothing accepts it.)
+CURRENT_CONSENT_VERSION = "screening-consent-4"
+SUBMITTABLE_CONSENT_VERSIONS = frozenset({"screening-consent-3", "screening-consent-4"})
 
 
 def age_notice(age_months: int, eligibility: Eligibility) -> Literal["younger", "older"] | None:

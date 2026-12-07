@@ -112,6 +112,30 @@ Remove-Item shohojatri.db
 
 ---
 
+## Optional: 2 minutes of counselling (parent's phone + doctor's laptop)
+
+Only on a deploy with `LIVEKIT_*` set (docs/DEPLOY.md, "Counselling calls"); otherwise the
+feature is hidden and this segment doesn't exist. A call can only be joined from 10 minutes
+before its start, and a session can only be booked 2 hours ahead, so **book the stage session
+beforehand**.
+
+**Before the pitch (at least 2 hours ahead):** on the parent's phone, **Talk to a doctor** → Dr.
+Tanvir Ahmed → pick the slot closest to your segment → About: "স্কুলের রুটিন" → leave **Share a
+summary** on → **Agree and book**. It is paid by the seeded ৳10 credit, so there is no OTP.
+Check it says **Booked**. Use a phone for the parent and the laptop for the doctor: two
+microphones in one room will howl, so keep the phone's volume low or use earphones.
+
+| Time | Window | Do | Say |
+|---|---|---|---|
+| 0:00 | Parent phone | Home → **Talk to a doctor**. Show the doctor's card: fee, registration number, next free times. Open a doctor's booking and go as far as **Before you book**. Don't book. | "A parent books a short call with a registered doctor. Everything they agree to — who the doctor is, that the call isn't recorded, the ৳10 and when it comes back — is on this screen before any code is sent." |
+| 0:30 | Parent phone | Back → the session you booked → **Join the call** → **Test my microphone** → **Join the call**. | "Voice first, camera off — it's built for mobile data, and it tells you what the call will cost." |
+| 0:50 | Doctor laptop | **Sessions** → the same session → **Read Rafi's summary** (show the signed screening in it) → **Join the call**. Say hello; turn the parent's camera on for a moment. | "The doctor sees only what the parent chose to share, and the parent sees every time it's opened." |
+| 1:20 | Doctor laptop | **End**. Write two lines in **Your session note** → **Save note**. | "The doctor writes in their own words. No AI touches the note." |
+| 1:40 | Parent phone | Open the session → the note → **Add to Rafi's timeline** (Care team). | "And it's not in Rafi's record until the parent puts it there — then the care team and the assistant can use it." |
+
+The seed also has a completed session three weeks ago whose note is already in Rafi's timeline,
+if you'd rather show the result than make it live.
+
 ## If something goes wrong
 
 | Symptom | Fix |
@@ -120,6 +144,9 @@ Remove-Item shohojatri.db
 | You claimed the wrong queue item | **Release it back to the queue**, then claim the one waiting 0 days. |
 | Parent still shows *Pending* after you signed | Reload the page. |
 | AI chat says it isn't available | No key, no network or the daily cap is used up. Show the suggestion chips and the status-report option instead, and skip to the close. |
+| No "Talk to a doctor" card | `LIVEKIT_*` isn't set on the API. Skip the counselling segment. |
+| The session says "You can join from …" | It's more than 10 minutes before the start. Talk through the pre-join screen from the consent instead. |
+| The call shows "Waiting for … to join" for long | Check both devices are on the same session and the doctor's tab allowed the microphone. |
 | Anything is off or you want to rerun | Reseed with the commands at the top (~30 seconds). |
 
 ## What's in the seed that this script relies on
@@ -130,7 +157,8 @@ Remove-Item shohojatri.db
 | Screening #4 | Follow-up, questionnaire done, activities not started. **This is your live screening.** |
 | Screening #3 | Seeded, already in the doctor's queue, waiting 2 days. Ignore it on stage. |
 | Nuha | Second child with a signed Low screening, for the "no concern" path if asked |
-| Accounts | `parent@demo.bd`, `doctor@demo.bd` (on the review panel and Rafi's care team), `teacher@demo.bd`, `teacher2@demo.bd` (pending), `admin@demo.bd` |
+| Accounts | `parent@demo.bd`, `doctor@demo.bd` (on the review panel, the counselling panel and Rafi's care team), `teacher@demo.bd`, `teacher2@demo.bd` (pending), `admin@demo.bd` |
+| Counselling (only with `LIVEKIT_*`) | A completed session for Rafi with its note in his timeline, an upcoming one (2+ days away), and one available ৳10 credit for the stage booking |
 
 ---
 

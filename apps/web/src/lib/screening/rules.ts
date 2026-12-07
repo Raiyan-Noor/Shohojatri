@@ -12,12 +12,17 @@ export type Informant = components["schemas"]["Informant"];
  * Version of the consent text in messages (screening.consent). Change it whenever that text
  * changes, and add the new version to CONSENT_VERSIONS in apps/api/app/core/screenings.py.
  *
- * Version 3 is the one that says camera and microphone stay on this device and only
- * measurements are sent. (Version 2 briefly promised the opposite — short clips uploaded for a
- * doctor to watch — and is retired, not reused.) The API refuses to accept consent or submit
- * under anything it does not list, so an old cached web build cannot promise the wrong thing.
+ * Version 4's third point says picture and sound stay on the phone *unless the parent says yes
+ * to videos* before the games (SCREENING_SPEC §4.10). Version 3 said they never leave; it can
+ * still be submitted (it gets no video) but cannot say yes to video. Version 2 is retired, not
+ * reused. The API refuses anything it does not list, so an old cached web build cannot promise
+ * the wrong thing.
  */
-export const CONSENT_VERSION = "screening-consent-3";
+export const CONSENT_VERSION = "screening-consent-4";
+
+/** Version of the separate video question (messages `screening.video`); mirrors
+ *  VIDEO_CONSENT_VERSION in apps/api/app/core/clips.py. A text change means a new version. */
+export const VIDEO_CONSENT_VERSION = "video-consent-1";
 
 export const INFORMANTS: readonly Informant[] = ["mother", "father", "other_caregiver"];
 
