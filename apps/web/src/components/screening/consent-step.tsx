@@ -11,7 +11,7 @@ import { ChoiceCard } from "@/components/ui/choice-card";
 import { useErrorMessage } from "@/lib/api/error-message";
 import { useRouter } from "@/lib/i18n/navigation";
 import { useAcceptConsent, useScreening } from "@/lib/screening/queries";
-import { resumePath, type Screening } from "@/lib/screening/rules";
+import { CONSENT_VERSION, resumePath, type Screening } from "@/lib/screening/rules";
 
 import { FlowPage } from "./flow-page";
 import { IconTile } from "./icon-tile";
@@ -38,7 +38,9 @@ function ConsentForm({ screening }: { screening: Screening }) {
   const errorMessage = useErrorMessage();
   const router = useRouter();
   const accept = useAcceptConsent(screening.id);
-  const [agreed, setAgreed] = useState(screening.consent_at !== null);
+  // Agreed to an older text: the box starts empty, so the new one is agreed to on purpose.
+  const outdated = screening.consent_at !== null && screening.consent_version !== CONSENT_VERSION;
+  const [agreed, setAgreed] = useState(screening.consent_at !== null && !outdated);
 
   return (
     <FlowPage
@@ -53,13 +55,26 @@ function ConsentForm({ screening }: { screening: Screening }) {
           disabled={!agreed}
           loading={accept.isPending}
           onClick={() =>
-            accept.mutate(undefined, { onSuccess: (updated) => router.push(resumePath(updated)) })
+            accept.mutate(undefined, {
+              // Back from re-reading (the video card sends parents here): to the games.
+              onSuccess: (updated) =>
+                router.push(
+                  outdated && updated.questionnaire_completed_at
+                    ? `/screening/${updated.id}/activities`
+                    : resumePath(updated),
+                ),
+            })
           }
         >
           {t("submit")}
         </Button>
       }
     >
+      {outdated && (
+        <p className="m-0 rounded-md bg-amber-50 p-3 text-[15px] leading-[1.6] text-text-1">
+          {t("updated")}
+        </p>
+      )}
       <ul className="m-0 flex list-none flex-col gap-4 p-0">
         {POINTS.map(({ key, icon, tone }) => (
           <li key={key} className="flex items-start gap-3.5">

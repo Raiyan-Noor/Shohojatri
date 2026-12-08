@@ -347,7 +347,10 @@ game: a tick-box (`video-consent-1`, text in `screening.video`) under what is fi
 the data it uses and when it is deleted. Stored as `screenings.video_consent_version` /
 `video_consent_at`. It is offered only on a `screening-consent-4` screening (version 3 promised
 picture and sound never leave the phone) and only when this deployment has a bucket
-(`ScreeningOut.video_available`). Unticking it, at any point before sending, deletes every clip
+(`ScreeningOut.video_available`). On an older-consent screening the video card shows no tick:
+it says the consent changed and links to the consent screen, which shows the current text with
+the box unticked and a note on what changed. Agreeing records version 4 with a new time and
+returns the parent to the games, where the tick is now offered. Unticking it, at any point before sending, deletes every clip
 already sent. Browsers that can't record (no `MediaRecorder` or canvas capture: older iPhones,
 some in-app browsers) are told so and send measurements only.
 

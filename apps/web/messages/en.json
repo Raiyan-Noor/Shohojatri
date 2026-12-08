@@ -320,6 +320,7 @@
         }
       },
       "deviceNote": "You can also stop after the questions — the doctor then reads your answers alone.",
+      "updated": "This text has changed since you agreed to it: point 3 now says you decide whether videos are sent. Please read it again.",
       "agree": "I have read this and I agree",
       "submit": "Agree and continue",
       "home": "Back to home"
@@ -443,6 +444,7 @@
       "demoSettings": "Change in settings",
       "ctaContinue": "Continue the games",
       "privacy": "The camera picture and sound stay on this device and are never recorded or sent. Only measurements (numbers) are sent, and a doctor on the Shohojatri panel reads those.",
+      "privacyNoVideo": "You haven't chosen videos, so the camera picture and sound stay on this device and are not recorded. Only measurements (numbers) are sent, and a doctor on the Shohojatri panel reads those.",
       "privacyVideo": "You chose to send short videos of the games. Only the panel doctor who reviews this screening can watch them, and they are deleted 30 days after the doctor signs."
     },
     "submit": {
@@ -476,7 +478,9 @@
       },
       "agree": "Yes, send short videos of the games to the doctor",
       "unsupported": "This phone can't record video, so only measurements will be sent. That's fine: the doctor can still review it.",
-      "changeLater": "You can change this until you send the screening."
+      "changeLater": "You can change this until you send the screening.",
+      "readConsentFirst": "The consent you agreed to said picture and sound never leave the phone. To send videos, please read the updated consent first.",
+      "readConsent": "Read the updated consent"
     }
   },
   "childId": {

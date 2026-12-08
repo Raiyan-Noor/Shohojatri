@@ -21,7 +21,7 @@ from app.storage import client as storage
 from tests.conftest import MakeChild, MakeUser
 from tests.review_flow import approve, claim, open_review_id, panel_doctor, submit
 from tests.test_screening_results import part_one, replay
-from tests.test_screenings import CONSENT_V3, SCREENINGS, dob_months_ago, start
+from tests.test_screenings import CONSENT, CONSENT_V3, SCREENINGS, dob_months_ago, start
 
 REVIEWS = "/api/v1/reviews"
 VIDEO = {"allow": True, "version": clips.VIDEO_CONSENT_VERSION}
@@ -153,6 +153,15 @@ def test_a_version_3_screening_cannot_say_yes_to_video(
     refused = as_parent.put(f"{url}/video-consent", json=VIDEO)
     assert refused.status_code == 409
     assert refused.json()["error"]["code"] == "consent_outdated"
+
+    # Reading the current text again (the video card links to it) is what unlocks the choice,
+    # and it is recorded as a new acceptance.
+    before = as_parent.get(url).json()["consent_at"]
+    reread = as_parent.post(f"{url}/consent", json={"version": CONSENT})
+    assert reread.status_code == 200
+    assert reread.json()["consent_version"] == CONSENT
+    assert reread.json()["consent_at"] >= before
+    assert as_parent.put(f"{url}/video-consent", json=VIDEO).status_code == 200
 
 
 def test_a_version_3_screening_can_still_be_sent(

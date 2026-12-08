@@ -29,10 +29,12 @@ printf '%s=%s\n' "$NAME" "$VALUE" >> .env.tmp
 mv .env.tmp .env
 echo "Set $NAME."
 
-# Only the API reads .env at runtime; up -d recreates it when its environment changed. Before
-# the first deploy there is nothing to restart: deploy.sh starts the stack with the new value.
-if [ -n "$(docker compose -f compose.yml ps --status running -q api)" ]; then
-  docker compose -f compose.yml up -d --wait api
+# Only the API reads .env at runtime. Recreated, not just `up -d`: Compose does not reliably
+# notice an env_file change, and a `ps --status running` test missed a running API on the
+# Droplet, so a new value sat unused. Before the first deploy there is no container: deploy.sh
+# starts the stack with the new value.
+if [ -n "$(docker compose -f compose.yml ps -a -q api)" ]; then
+  docker compose -f compose.yml up -d --force-recreate --no-deps --wait api
 else
   echo "The API isn't running; deploy.sh will start it with this value."
 fi

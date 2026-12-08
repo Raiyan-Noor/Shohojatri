@@ -162,7 +162,14 @@ export function ActivitiesIntro({ screeningId }: { screeningId: number }) {
           ) : (
             <Card tone="sky" className="flex gap-2.5 p-3.5 text-[15px] leading-[1.6] text-text-1">
               <ShieldCheck aria-hidden className="mt-0.5 size-5 shrink-0 text-navy" />
-              <span>{data.video_consent ? t("privacyVideo") : t("privacy")}</span>
+              {/* Three states, so the note never contradicts the video card above it. */}
+              <span>
+                {data.video_consent
+                  ? t("privacyVideo")
+                  : data.video_available
+                    ? t("privacyNoVideo")
+                    : t("privacy")}
+              </span>
             </Card>
           )}
           <p className="m-0 text-small text-text-2">{t("answersOnlyNote")}</p>

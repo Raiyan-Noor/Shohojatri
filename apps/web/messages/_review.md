@@ -183,3 +183,7 @@ it has been read by one yet.
   matters less, but "ছুটি" for "time off" may read as only a holiday.
 - // TODO(bn-review) `notifications.kinds.counselling_*` — the cancellation one uses an ICU
   `select` on who cancelled; both branches need checking.
+- // TODO(bn-review) `screening.video.readConsentFirst`, `readConsent`, `screening.consent.updated`
+  — shown on a screening begun under the old consent, sending the parent back to read the new
+  one before videos. It must not sound like they did something wrong.
+- // TODO(bn-review) `screening.activities.privacyNoVideo` — video offered but not chosen.

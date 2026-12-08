@@ -123,6 +123,11 @@ Playwright journey (no Playwright in the repo), and C6. OPEN_QUESTIONS #37–#38
   (signed PUT/HEAD/GET/DELETE and CORS per origin). The storage client now connects over IPv4
   with one pooled client: where IPv6 is broken, each call had waited ~30 s on dead IPv6
   addresses. The CORS example allows `http://localhost:3000` so `pnpm dev` can upload.
+- 2026-12-08, a dead end found in production: on a screening started under consent version 3
+  (every screening made before the bump, the seeded ones included), ticking video answered
+  "the consent text has changed, reload" and reloading changed nothing, because nothing led back
+  to the consent screen. The video card now links there instead of offering the tick; the
+  consent screen shows what changed, starts unticked, and returns to the games.
 
 ## Mobile-balance payments (AppLink CaaS) and AppLink contract fixes (2026-11-29)
 

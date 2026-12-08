@@ -1,16 +1,18 @@
 "use client";
 
-import { Clock, Smartphone, Trash2, UserRound, Video } from "lucide-react";
+import { ArrowRight, Clock, Smartphone, Trash2, UserRound, Video } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useSyncExternalStore } from "react";
 
 import { FormAlert } from "@/components/auth/auth-screen";
+import { buttonClasses } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { ChoiceCard } from "@/components/ui/choice-card";
 import { useErrorMessage } from "@/lib/api/error-message";
 import { canRecordClips } from "@/lib/cv/clip-recorder";
+import { Link } from "@/lib/i18n/navigation";
 import { useSetVideoConsent } from "@/lib/screening/queries";
-import type { Screening } from "@/lib/screening/rules";
+import { CONSENT_VERSION, type Screening } from "@/lib/screening/rules";
 
 const POINTS = [
   { key: "who", icon: UserRound },
@@ -63,17 +65,35 @@ export function VideoChoice({ screening }: { screening: Screening }) {
           </li>
         ))}
       </ul>
-      <ChoiceCard
-        multi
-        name="video-consent"
-        value="agree"
-        label={t("agree")}
-        selected={screening.video_consent}
-        onSelect={() => {
-          if (!setConsent.isPending) setConsent.mutate(!screening.video_consent);
-        }}
-      />
-      <p className="m-0 text-small text-text-2">{t("changeLater")}</p>
+      {screening.consent_version === CONSENT_VERSION ? (
+        <>
+          <ChoiceCard
+            multi
+            name="video-consent"
+            value="agree"
+            label={t("agree")}
+            selected={screening.video_consent}
+            onSelect={() => {
+              if (!setConsent.isPending) setConsent.mutate(!screening.video_consent);
+            }}
+          />
+          <p className="m-0 text-small text-text-2">{t("changeLater")}</p>
+        </>
+      ) : (
+        // Started under an older consent (version 3: picture and sound never leave the phone).
+        // The API refuses a yes until the parent has read the current text (SCREENING_SPEC §2),
+        // so the way to video is through that text, not a tick that can only fail.
+        <>
+          <p className="m-0 text-[15px] leading-[1.6] text-text-1">{t("readConsentFirst")}</p>
+          <Link
+            href={`/screening/${screening.id}/consent`}
+            className={`${buttonClasses({ variant: "secondary" })} self-start`}
+          >
+            {t("readConsent")}
+            <ArrowRight aria-hidden className="size-5" />
+          </Link>
+        </>
+      )}
       {setConsent.isError && <FormAlert message={errorMessage(setConsent.error)} />}
     </Card>
   );
