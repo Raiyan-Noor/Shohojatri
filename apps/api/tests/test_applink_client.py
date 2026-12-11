@@ -252,6 +252,27 @@ def test_status_code_in_the_body_beats_http_200(
     assert raised.value.status_detail == "Invalid OTP"
 
 
+def test_a_failure_logs_applinks_detail_without_a_number(
+    configured: None,
+    mock_applink: Callable[[Handler], list[httpx.Request]],
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """An unpublished code is useless without AppLink's words; a number in them is masked."""
+    mock_applink(
+        lambda _r: httpx.Response(
+            200, json={"statusCode": "E1951", "statusDetail": "Charging failed for 8801912345678"}
+        )
+    )
+
+    with caplog.at_level("INFO"), pytest.raises(applink.AppLinkStatusError):
+        applink.request_otp("tel:8801912345678")
+
+    logged = caplog.text
+    assert "E1951" in logged
+    assert "Charging failed for <number>" in logged
+    assert "1912345678" not in logged
+
+
 def test_success_in_the_body_beats_an_http_error_status(
     configured: None, mock_applink: Callable[[Handler], list[httpx.Request]]
 ) -> None:

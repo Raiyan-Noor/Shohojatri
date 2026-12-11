@@ -388,9 +388,13 @@ call with a doctor on the counselling panel and talk in the browser.
 The pilot uses **LiveKit Cloud** (its free tier covers a pilot's minutes). Moving to a server on
 our own Droplet later (PROMPTS.md C6) changes only these variables.
 
-1. **Project.** cloud.livekit.io → New project. Pick the region nearest Bangladesh (Singapore or
-   India). Settings → Keys → create a key: note the **URL** (`wss://<project>.livekit.cloud`),
-   the **API key** and the **API secret** (shown once).
+1. **Project.** cloud.livekit.io → New project. The only region choices are the United States
+   and the European Union: that is the project's *data* region (logs, room records), fixed once
+   chosen. It does not decide where calls go — LiveKit routes each call through its servers
+   nearest the people on it, and keeping calls in one region ("region pinning") needs the Scale
+   plan. We picked the EU for its stricter data-protection law. Settings → Keys → create a key:
+   note the **URL** (`wss://<project>.livekit.cloud`), the **API key** and the **API secret**
+   (shown once).
 2. **Webhook.** Settings → Webhooks → add `https://<API origin>/api/v1/calls/webhook`, signed with
    the same key. This is how the app learns who joined and when; without it every session is
    decided as "doctor didn't join" and every ৳10 goes back as a credit.
@@ -400,11 +404,13 @@ our own Droplet later (PROMPTS.md C6) changes only these variables.
    sh deploy/droplet/set-env.sh LIVEKIT_URL wss://<project>.livekit.cloud
    sh deploy/droplet/set-env.sh LIVEKIT_API_KEY
    sh deploy/droplet/set-env.sh LIVEKIT_API_SECRET     # asks without showing it
-   sh deploy/droplet/set-env.sh LIVEKIT_REGION Singapore
    ```
 
    All three of URL, key and secret, or none: set only some and the API refuses to start.
-   `LIVEKIT_REGION` is just the words the parent's consent screen uses for where the call goes.
+   Leave `LIVEKIT_REGION` unset on LiveKit Cloud: it is the place the consent screen names for
+   where the call goes, and without region pinning we can't promise one. Unset, the screen says
+   the call goes through LiveKit's servers without naming a place. Set it only once calls are
+   pinned (Scale plan) or self-hosted (C6).
 4. **Every-5-minutes job.** `setup.sh` installs it. On a Droplet set up before counselling
    existed, add it once as root:
 

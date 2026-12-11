@@ -223,7 +223,7 @@ own. A credit the parent has already used for another booking stays with that bo
 
 In plain Bangla/English: who the doctor is (name, registration number); that the call is
 **not recorded** and nothing but join and leave times is kept; that audio and video travel
-through LiveKit's servers (region named) encrypted in transit (#36); that camera is optional;
+through LiveKit's servers (region named only when calls are pinned to it) encrypted in transit (#36); that camera is optional;
 that this is not an emergency service (999); the ৳10, the credit and cancellation rules, and the
 fee left to pay the doctor. Stored as `consent_at` on the booking.
 

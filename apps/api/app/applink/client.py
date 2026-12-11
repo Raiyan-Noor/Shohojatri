@@ -145,7 +145,12 @@ def _post(
         logger.error("AppLink %s returned no statusCode (HTTP %s)", operation, response.status_code)
         raise AppLinkError(f"{operation}: no statusCode in body")
     if status_code not in accept:
-        status.log(status_code, operation, reference_no=parsed.get("referenceNo"))
+        status.log(
+            status_code,
+            operation,
+            parsed.get("statusDetail"),
+            reference_no=parsed.get("referenceNo"),
+        )
         raise AppLinkStatusError(status_code, str(parsed.get("statusDetail") or ""))
     return parsed
 
@@ -199,7 +204,12 @@ def send_sms(subscriber_id: str, message: str) -> SmsSend:
     if isinstance(entry, dict):
         entry_code = entry.get("statusCode")
         if isinstance(entry_code, str) and entry_code and not status.is_success(entry_code):
-            status.log(entry_code, "sms/send", reference_no=parsed.get("requestId"))
+            status.log(
+                entry_code,
+                "sms/send",
+                entry.get("statusDetail"),
+                reference_no=parsed.get("requestId"),
+            )
             raise AppLinkStatusError(entry_code, str(entry.get("statusDetail") or ""))
     request_id = parsed.get("requestId")
     if request_id is None or not str(request_id).strip():

@@ -9,6 +9,7 @@ a configuration fault (`E1313`, `E1303`) is loud and a user typing the wrong cod
 """
 
 import logging
+import re
 from dataclasses import dataclass
 from typing import Literal
 
@@ -70,9 +71,19 @@ _LEVELS: dict[LogLevel, int] = {
 }
 
 
-def log(status_code: str, operation: str, **context: object) -> None:
-    """Records a failure at the severity its cause deserves. Never logs a phone number."""
+# Long digit runs in AppLink's own words could be a subscriber's number.
+_DIGIT_RUN = re.compile(r"\d{7,}")
+
+
+def log(status_code: str, operation: str, detail: object = None, **context: object) -> None:
+    """Records a failure at the severity its cause deserves. Never logs a phone number.
+
+    `detail` is AppLink's `statusDetail`. It is logged because a code that isn't in the
+    published list (E1951 on a CaaS debit, 2026-12-11) means nothing without it.
+    """
     found = meaning(status_code)
+    if detail:
+        context = {**context, "detail": _DIGIT_RUN.sub("<number>", str(detail))[:200]}
     logger.log(
         _LEVELS[found.log_level],
         "AppLink %s failed: %s -> %s %s",

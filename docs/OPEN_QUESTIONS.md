@@ -299,6 +299,11 @@ recording or egress granted; self-host on our own Droplet (phase C6) before scal
 pilot. · C3, C6
 *C3:* built that way. The region is `LIVEKIT_REGION`, which the consent screen names; tokens grant
 only `camera` and `microphone`, no data channel, no recording.
+*Setup (2026-12-11):* LiveKit Cloud offers only a US or EU *data* region (logs, room records);
+calls are routed through whichever of its servers is nearest, and pinning them to one region
+needs the Scale plan. So the pilot project is in the EU and `LIVEKIT_REGION` stays unset: the
+consent screen says the call goes through LiveKit's servers without naming a place it can't
+promise. Name one again after pinning or self-hosting (C6).
 
 ### 37. Counselling: what has not been tried on real phones
 C0's spike — a 20-minute call between a cheap Android and an iPhone on Banglalink 4G, audio and

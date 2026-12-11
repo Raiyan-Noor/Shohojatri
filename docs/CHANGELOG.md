@@ -1,5 +1,17 @@
 # Changelog
 
+## Counselling live on the Droplet (2026-12-11)
+
+- LiveKit Cloud configured on the Droplet and the `settle_sessions` cron installed; a real
+  phone-to-laptop call was booked with a credit, joined, and its webhooks recorded.
+- LiveKit Cloud only offers a US or EU *data* region; calls are routed through the nearest of
+  its servers and can be pinned only on the Scale plan. The pilot project is in the EU and
+  `LIVEKIT_REGION` stays unset, so the consent screen names no place it can't promise
+  (DEPLOY.md, OPEN_QUESTIONS #36, COUNSELLING_SPEC §8).
+- The first live ৳10 charge was refused by AppLink with `E1951`, a code not on the published
+  list. AppLink failures now log `statusDetail` too, with long digit runs masked, so the next
+  one carries AppLink's own words. Still to do: a ৳10 booking from a working Banglalink number.
+
 ## Demo data — a high-concern child (2026-12-11)
 
 - Seed: a third child for `parent@demo.bd`, **Ayaan** (≈ 26 months, `SJ-2P9WH`), with one
