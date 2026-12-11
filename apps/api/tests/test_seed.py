@@ -47,7 +47,7 @@ def test_demo_specialist_is_verified_and_teachers_have_schools(db: Session) -> N
 
 def test_demo_children_and_rafis_care_team(db: Session, client: TestClient) -> None:
     seed_users(db)
-    assert seed_children(db) == 2
+    assert seed_children(db) == 3
     assert seed_children(db) == 0
 
     rafi = db.scalar(select(Child).where(Child.code == RAFI_CODE))
@@ -59,7 +59,7 @@ def test_demo_children_and_rafis_care_team(db: Session, client: TestClient) -> N
 
     login_as("parent@demo.bd")
     cards = {c["name"]: c for c in client.get("/api/v1/children").json()}
-    assert set(cards) == {"Rafi", "Nuha"}
+    assert set(cards) == {"Rafi", "Nuha", "Ayaan"}
     assert cards["Rafi"]["pending_requests"] == 1
     [pending] = client.get(f"/api/v1/children/{rafi.id}/access-requests").json()
     assert pending["requester"]["name"] == "Rumana Islam"  # teacher2
@@ -76,6 +76,36 @@ def test_demo_children_and_rafis_care_team(db: Session, client: TestClient) -> N
     login_as("teacher2@demo.bd")
     assert client.get("/api/v1/children").json() == []
     assert [r["status"] for r in client.get("/api/v1/access-requests").json()] == ["pending"]
+
+
+def test_ayaan_shows_the_high_concern_path(db: Session, client: TestClient) -> None:
+    """A signed High result, reached through the real scoring: the AI drafts High and the
+    doctor agrees. The parent sees the doctor's class and words, never the draft."""
+    from app.models import Screening, ScreeningStatus
+    from app.seed.children import AYAAN_CODE
+    from app.seed.screenings import seed_screenings
+
+    seed_users(db)
+    seed_children(db)
+    assert seed_screenings(db) == 5
+    assert seed_screenings(db) == 0
+
+    ayaan = db.scalar(select(Child).where(Child.code == AYAAN_CODE))
+    assert ayaan is not None and age_in_months(ayaan.dob, today_bd()) == 26
+    [screening] = db.scalars(select(Screening).where(Screening.child_id == ayaan.id))
+    assert screening.status == ScreeningStatus.approved and screening.is_demo
+    assert (screening.result_json or {})["risk_class"] == "high"
+
+    client.post(
+        "/api/v1/auth/login", json={"identifier": "parent@demo.bd", "password": DEMO_PASSWORD}
+    )
+    report = client.get(f"/api/v1/screenings/{screening.id}/report")
+    assert report.status_code == 200
+    body = report.json()
+    assert body["verdict"]["confirmed_class"] == "high"
+    assert body["signed_by"]["signer_name"] == "Dr. Tanvir Ahmed"
+    assert body["signed_by"]["signer_registration_no"] == "SAMPLE-0001"
+    assert "score" not in report.text
 
 
 def test_rafis_companion_record(db: Session, client: TestClient) -> None:

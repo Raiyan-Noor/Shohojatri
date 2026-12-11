@@ -9,6 +9,8 @@ Four of them, each doing a job in a pitch:
    something to claim, and the parent has a Pending screen to show.
 4. **A follow-up for Rafi, questionnaire done, activities not started** — the live screening
    in the 5-minute script (docs/DEMO_SCRIPT.md).
+5. **Ayaan, approved and signed** — High, the "high concern" path: what a parent sees when the
+   doctor asks for an assessment as soon as possible.
 
 """
 
@@ -45,7 +47,7 @@ from app.models.base import utcnow
 from app.scoring.config import load_config
 from app.scoring.items import NOT_SURE, OTHER, Item
 from app.scoring.names import RiskClass, TaskName
-from app.seed.children import NUHA_CODE, RAFI_CODE
+from app.seed.children import AYAAN_CODE, NUHA_CODE, RAFI_CODE
 from app.seed.screening_fixtures import Profile, fixture
 
 logger = logging.getLogger("app.seed")
@@ -54,8 +56,9 @@ FIXTURE_ORDER = (
     "calibration", "rtn", "joint_attention", "imitation", "gaze_preference", "free_play",
 )  # fmt: skip
 
-# The doctor's narrative, as a real reviewer would write it: specific and cautious. English, so a pitch audience who do not read Bangla can follow the signed report;
-# a Bangla-speaking doctor writes in Bangla through the same field (narrative_locale).
+# The doctor's narrative, as a real reviewer would write it: specific and cautious. English, so
+# a pitch audience who do not read Bangla can follow the signed report; a Bangla-speaking doctor
+# writes in Bangla through the same field (narrative_locale).
 RAFI_NARRATIVE = (
     "I reviewed Rafi's measurements. He turned toward his name on only one of six calls, and "
     "held eye contact only briefly when he did. In the pointing game he looked at the hand "
@@ -73,24 +76,37 @@ NUHA_NARRATIVE = (
     "to six months."
 )
 
+AYAAN_NARRATIVE = (
+    "I reviewed Ayaan's measurements. He turned toward his name only once across the calls, "
+    "and late. In the pointing game he followed the point once in six tries, and he copied one "
+    "of the four actions. In the looking game he spent most of his time on the shapes side "
+    "rather than the children. Hand-flapping and rocking were seen during free play. Your "
+    "answers describe the same picture at home, including very few words for his age. Taken "
+    "together, my view is that the level of developmental concern is high. Please arrange a "
+    "developmental assessment with a specialist as soon as you can, with a hearing test as part "
+    "of it. None of this is because of anything you did, and support that starts early helps "
+    "most."
+)
+
 RAFI_STRENGTHS = "Interest in toys; calm and cooperative for the whole session."
 NUHA_STRENGTHS = "Responds to her name, makes eye contact, and can imitate."
+AYAAN_STRENGTHS = "Tried two of the actions; settled quickly and stayed with every game."
 
 
 def seed_screenings(db: Session) -> int:
     """Creates the demo screenings once. Returns how many were created."""
+    created = _seed_ayaan(db)
     rafi = _child(db, RAFI_CODE)
     nuha = _child(db, NUHA_CODE)
     if rafi is None or nuha is None:
-        return 0
+        return created
     if db.scalar(select(Screening.id).where(Screening.child_id == rafi.id)) is not None:
-        return 0
+        return created
 
     doctor = _user(db, "doctor@demo.bd")
     parent = _user(db, "parent@demo.bd")
     _enrol_on_panel(db, doctor)
 
-    created = 0
     # 1. Rafi, four months ago: Elevated, reviewed and signed.
     rafi_screening = _screening(
         db,
@@ -173,6 +189,46 @@ def seed_screenings(db: Session) -> int:
     db.commit()
     created += 1
     return created
+
+
+def _seed_ayaan(db: Session) -> int:
+    """5. Ayaan, ten days ago: High, reviewed and signed. Seeded on its own, like the child,
+    so an older demo database gains it on the next run."""
+    ayaan = _child(db, AYAAN_CODE)
+    if ayaan is None:
+        return 0
+    if db.scalar(select(Screening.id).where(Screening.child_id == ayaan.id)) is not None:
+        return 0
+    doctor = _user(db, "doctor@demo.bd")
+    _enrol_on_panel(db, doctor)
+    # The `elevated` replay plus worried answers drafts High at this age (asserted in
+    # tests/test_seed.py), so the doctor agrees with the draft rather than raising it.
+    screening = _screening(
+        db,
+        ayaan,
+        _user(db, "parent@demo.bd"),
+        age_months=26,
+        when=utcnow() - timedelta(days=10),
+        profile="elevated",
+        worried=True,
+    )
+    _approve(
+        db,
+        screening,
+        ayaan,
+        doctor,
+        RiskClass.high,
+        AYAAN_NARRATIVE,
+        AYAAN_STRENGTHS,
+        ["recommendations.class.high", "recommendations.hearing_test"],
+        clinical_note=(
+            "Reduced responses on every task, consistent with the questionnaire; capture "
+            "quality good. Agrees with the draft. Expedite: 26 months, so assessment and early "
+            "intervention should not wait. Hearing test alongside."
+        ),
+        when=utcnow() - timedelta(days=9),
+    )
+    return 1
 
 
 def _enrol_on_panel(db: Session, doctor: User) -> None:

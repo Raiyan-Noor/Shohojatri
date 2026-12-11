@@ -157,6 +157,7 @@ if you'd rather show the result than make it live.
 | Screening #4 | Follow-up, questionnaire done, activities not started. **This is your live screening.** |
 | Screening #3 | Seeded, already in the doctor's queue, waiting 2 days. Ignore it on stage. |
 | Nuha | Second child with a signed Low screening, for the "no concern" path if asked |
+| Ayaan (`SJ-2P9WH`, 26 months) | Third child with a signed High screening and no diagnosis yet, for the "high concern" path if asked |
 | Accounts | `parent@demo.bd`, `doctor@demo.bd` (on the review panel, the counselling panel and Rafi's care team), `teacher@demo.bd`, `teacher2@demo.bd` (pending), `admin@demo.bd` |
 | Counselling (only with `LIVEKIT_*`) | A completed session for Rafi with its note in his timeline, an upcoming one (2+ days away), and one available ৳10 credit for the stage booking |
 

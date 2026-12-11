@@ -218,6 +218,7 @@ Keep presentation in components and logic in hooks/services so the restyle is ch
 `python -m app.seed` creates (password `demo1234` for all, POC only):
 - parent `parent@demo.bd` with child **Rafi** (now ≈ 38 months): one screening from 4 months ago at ≈ 34 months, reviewed and **signed** by the demo doctor (Elevated), a diagnosis entered afterwards, characteristics questionnaire, 3 months of logs from parent/teacher/specialist, a prescription, therapy schedule, reminders, two monthly check-ins.
 - parent's second child with a signed Low screening (shows the "no concern" path).
+- parent's third child **Ayaan** (≈ 26 months, `SJ-2P9WH`) with a signed **High** screening and no diagnosis yet (shows the "high concern" path: the AI draft and the doctor both say High).
 - **one screening waiting in the review queue**, so a doctor logging in at a pitch has something to claim and the parent has a Pending screen to show.
 - **a follow-up screening for Rafi with the questionnaire already answered** (`in_progress`, activities not started): the live screening in `docs/DEMO_SCRIPT.md`, so the demo skips 40 taps.
 - teacher `teacher@demo.bd` (approved for Rafi) and `teacher2@demo.bd` (pending request).

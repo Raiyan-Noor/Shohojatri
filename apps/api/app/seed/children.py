@@ -27,13 +27,39 @@ from app.models.base import utcnow
 # Fixed codes so a pitch script can say "enter SJ-7K3QX". Rafi's is the one in the designs.
 RAFI_CODE = "SJ-7K3QX"
 NUHA_CODE = "SJ-4M8TD"
+AYAAN_CODE = "SJ-2P9WH"
 
 
 def seed_children(db: Session) -> int:
     """Creates the demo children once. Returns how many were created."""
+    created = _seed_ayaan(db)
     if db.scalar(select(Child.id).where(Child.code == RAFI_CODE)) is not None:
-        return 0
+        return created
+    return created + _seed_rafi_and_nuha(db)
 
+
+def _seed_ayaan(db: Session) -> int:
+    """The "high concern" path: one signed High screening, no diagnosis yet, no care team.
+    Seeded on its own so a database seeded before he existed gains him on the next run."""
+    if db.scalar(select(Child.id).where(Child.code == AYAAN_CODE)) is not None:
+        return 0
+    db.add(
+        Child(
+            code=AYAAN_CODE,
+            parent_id=_user(db, "parent@demo.bd").id,
+            name="Ayaan",
+            # The 1st, so he is 26 months on any day of the month.
+            dob=_months_ago(today_bd(), 26, day=1),
+            sex=Sex.male,
+            status=ChildStatus.screening,
+            created_at=utcnow() - timedelta(days=12),
+        )
+    )
+    db.commit()
+    return 1
+
+
+def _seed_rafi_and_nuha(db: Session) -> int:
     today = today_bd()
     now = utcnow()
     parent = _user(db, "parent@demo.bd")

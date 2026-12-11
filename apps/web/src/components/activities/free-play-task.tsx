@@ -76,7 +76,13 @@ export function FreePlayTask({ screening }: { screening: Screening }) {
         >
           <Countdown endsAt={endsAt} />
           {session && (
-            <CamFeed session={session} className="relative h-32 rounded-lg">
+            // A camera-shaped box (4:3), so the parent sees the child's whole upper body and not a
+            // letterbox slice of their face. Capped in height so the timer and tips still fit on a
+            // phone screen.
+            <CamFeed
+              session={session}
+              className="relative mx-auto aspect-[4/3] max-h-[40dvh] w-full max-w-md rounded-lg"
+            >
               <InFrame name={name} />
             </CamFeed>
           )}

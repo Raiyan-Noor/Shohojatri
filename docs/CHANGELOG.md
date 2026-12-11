@@ -1,5 +1,18 @@
 # Changelog
 
+## Demo data — a high-concern child (2026-12-11)
+
+- Seed: a third child for `parent@demo.bd`, **Ayaan** (≈ 26 months, `SJ-2P9WH`), with one
+  screening ten days ago, replayed from the `elevated` fixtures with worried answers, scored by
+  the real engine (draft High, 80) and signed **High** by the demo doctor with his own
+  narrative, strengths and next steps (`recommendations.class.high`, hearing test). Until now
+  no seeded report showed a parent a High verdict: Rafi's draft is also High but the doctor
+  signed it Elevated.
+- Ayaan and his screening are seeded independently of Rafi, so rerunning `python -m app.seed`
+  on an existing demo database adds them without a reset.
+- `tests/test_seed.py`: the parent's report for Ayaan is High, names the signer, and carries no
+  score.
+
 ## C1–C5 — Remote counselling sessions (2026-12-07)
 
 A parent books a short call with a doctor on the new **counselling panel**, pays a ৳10
