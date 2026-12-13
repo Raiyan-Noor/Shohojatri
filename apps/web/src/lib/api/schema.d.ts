@@ -247,6 +247,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/me/sms-connection": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start Sms Connection
+         * @description Texts AppLink's code to the user's own number, which subscribes it to ShohoBD.
+         *
+         *     How AppLink learns to reach this user for SMS and the ৳10 charge (core/subscribers.py).
+         *     The screen states the daily charge before this is called.
+         */
+        post: operations["startSmsConnection"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/sms-connection/verify": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Verify Sms Connection */
+        post: operations["verifySmsConnection"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/specialists": {
         parameters: {
             query?: never;
@@ -1177,11 +1217,11 @@ export interface paths {
         put?: never;
         /**
          * Subscription Notification
-         * @description AppLink's DCB subscription status changing. Recorded only.
+         * @description AppLink's subscription status changing. Recorded; an unsubscribe also forgets the id.
          *
-         *     Deliberately inert: this is the signal that would tell us a verification enrolled someone
-         *     in a charged subscription (OPEN_QUESTIONS #22), and reading it is how we find out, but it
-         *     must never change anything on its own.
+         *     Forgetting is the one effect, and it only ever *stops* us addressing someone (they connect
+         *     again from Settings), so a forged payload can do no more than a STOP could. A REGISTERED
+         *     notice changes nothing: it does not say whose number it is, `/otp/verify` does.
          */
         post: operations["smsSubscriptionNotification"];
         delete?: never;
@@ -4979,6 +5019,23 @@ export interface components {
             /** Slots */
             slots: string[];
         };
+        /** SmsConnectStarted */
+        SmsConnectStarted: {
+            /** Token */
+            token: string;
+            /**
+             * Expires At
+             * Format: date-time
+             */
+            expires_at: string;
+        };
+        /** SmsConnectVerifyRequest */
+        SmsConnectVerifyRequest: {
+            /** Token */
+            token: string;
+            /** Otp */
+            otp: string;
+        };
         /**
          * SmsCost
          * @description What one SMS of this campaign costs to send, per language.
@@ -5375,6 +5432,11 @@ export interface components {
             sms_promotional_opt_in_at?: string | null;
             /** Sms Stopped At */
             sms_stopped_at?: string | null;
+            /**
+             * Sms Connected
+             * @default false
+             */
+            sms_connected?: boolean;
             /** Panel Reviewer Since */
             panel_reviewer_since?: string | null;
             /** Counsellor Since */
@@ -5832,6 +5894,68 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["SmsPreferencesRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserOut"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    startSmsConnection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SmsConnectStarted"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    verifySmsConnection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SmsConnectVerifyRequest"];
             };
         };
         responses: {

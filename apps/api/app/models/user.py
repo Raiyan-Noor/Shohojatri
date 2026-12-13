@@ -67,6 +67,14 @@ class User(Base):
     # Set by a STOP text to the shortcode. Overrides both opt-ins while it is set, so a user who
     # texts STOP is silenced even if a switch is still on in Settings.
     sms_stopped_at: Mapped[datetime | None] = mapped_column(UtcDateTime)
+    # Who this user is to AppLink: the address `/otp/verify` answered with, opaque on ShohoBD
+    # (a masked-number application). SMS and CaaS reach a subscriber only through it; NULL
+    # means not connected (core/subscribers.py). Never shown, never logged.
+    applink_subscriber_id: Mapped[str | None] = mapped_column(String(100), unique=True)
+
+    @property
+    def sms_connected(self) -> bool:
+        return self.applink_subscriber_id is not None
 
     @property
     def is_panel_reviewer(self) -> bool:

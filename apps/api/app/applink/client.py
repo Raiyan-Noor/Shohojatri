@@ -1,9 +1,12 @@
 """The only module that calls Banglalink AppLink (CLAUDE.md §5).
 
-Three operations: send an SMS, and the two halves of a CaaS mobile-account charge (debit,
-which only sends an OTP; verify, which moves the money). AppLink's own `/otp/request` is not
-used: it is a subscription OTP that registers the number on verify and then refuses that
-number any further code (E1351), so password-reset codes are ours, sent with `send_sms`.
+Five operations: request an OTP and verify it, send an SMS, and the two halves of a CaaS
+mobile-account charge (debit, which only sends an OTP; verify, which moves the money).
+
+AppLink's OTP is a *subscription* OTP: verifying it registers the number with the app (৳1.39 a
+day on ShohoBD) and answers with the subscriber's AppLink id. ShohoBD is a masked-number
+application, so that id is an opaque `tel:<id>`, and it is the only address SMS and CaaS accept
+for the subscriber (a plain number gets E1951). `core/subscribers.py` keeps it per user.
 
 Every call is a POST carrying `applicationId` and the API key in the JSON body — AppLink uses
 no tokens and no Authorization header, so these credentials must never reach the web app.
@@ -15,9 +18,9 @@ Two rules that cost money if broken:
 
 * **Failures arrive in the body, not the HTTP status.** A 200 can carry `E1343`. We read
   `statusCode` and ignore the HTTP status entirely.
-* **Nothing is ever retried.** A retried `/sms/send` or `/caas/direct/debit` sends a second message,
-  and on this app registration the *subscriber* is charged for it. A failed call raises and the
-  caller decides.
+* **Nothing is ever retried.** A retried `/otp/request`, `/sms/send` or `/caas/direct/debit`
+  sends a second message, and on this app registration the *subscriber* is charged for it. A
+  failed call raises and the caller decides.
 """
 
 import logging
@@ -48,6 +51,20 @@ class AppLinkStatusError(AppLinkError):
         super().__init__(status_code)
         self.status_code = status_code
         self.status_detail = status_detail
+
+
+@dataclass(frozen=True)
+class OtpRequest:
+    reference_no: str
+
+
+@dataclass(frozen=True)
+class OtpVerify:
+    # "REGISTERED" once the code enrolled the subscriber in the app's subscription.
+    subscription_status: str
+    # The subscriber's AppLink address: opaque on a masked-number application. Empty if
+    # AppLink left it out, which the caller must treat as "not learnt", never as an address.
+    subscriber_id: str
 
 
 @dataclass(frozen=True)
@@ -143,6 +160,32 @@ def _post(
         )
         raise AppLinkStatusError(status_code, str(parsed.get("statusDetail") or ""))
     return parsed
+
+
+def _reference_no(parsed: dict[str, Any], operation: str) -> str:
+    reference_no = parsed.get("referenceNo")
+    if reference_no is None or not str(reference_no).strip():
+        raise AppLinkError(f"{operation}: success without a referenceNo")
+    return str(reference_no)
+
+
+def request_otp(subscriber_id: str) -> OtpRequest:
+    """Sends AppLink's OTP to `subscriber_id`; the code lives 5 minutes.
+
+    Takes a plain `tel:8801…` even on a masked-number application. Refused with E1351 for a
+    number that is already subscribed. The referenceNo is a capability: it stays server-side.
+    """
+    parsed = _post("/otp/request", "otp/request", subscriberId=subscriber_id)
+    return OtpRequest(reference_no=_reference_no(parsed, "otp/request"))
+
+
+def verify_otp(reference_no: str, otp: str) -> OtpVerify:
+    """Checks one code. A wrong code raises AppLinkStatusError("E1850"), an expired one E1851."""
+    parsed = _post("/otp/verify", "otp/verify", referenceNo=reference_no, otp=otp)
+    return OtpVerify(
+        subscription_status=str(parsed.get("subscriptionStatus") or ""),
+        subscriber_id=str(parsed.get("subscriberId") or "").strip(),
+    )
 
 
 def send_sms(subscriber_id: str, message: str) -> SmsSend:

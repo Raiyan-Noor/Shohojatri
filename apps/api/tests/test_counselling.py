@@ -549,6 +549,8 @@ def caas_on(monkeypatch: pytest.MonkeyPatch, parent: User, db: Session) -> Itera
     monkeypatch.setattr(caas.applink, "caas_debit", fake.caas_debit)
     monkeypatch.setattr(caas.applink, "caas_verify", fake.caas_verify)
     parent.phone = PHONE
+    # Connected to AppLink: the charge goes to this id (core/subscribers.py).
+    parent.applink_subscriber_id = "tel:9f3c1e5a7b2d4c6e8a0b"
     db.commit()
     yield fake
 
@@ -720,6 +722,28 @@ def test_a_hold_waits_for_applink_then_a_late_charge_becomes_a_credit(
     assert again["state"] == "confirmed" and again["payment"] == "credit"
     assert again["fee"]["paid_at_booking"] == 10
     assert caas_on.debits == ["10.00"]
+
+
+def test_a_parent_not_connected_to_applink_is_refused_before_a_slot_is_held(
+    counsellor: User,
+    child: Child,
+    as_parent: TestClient,
+    caas_on: FakeCaas,
+    parent: User,
+    db: Session,
+) -> None:
+    """ShohoBD charges only the id AppLink gave us; the screen offers connecting first."""
+    parent.applink_subscriber_id = None
+    db.commit()
+    terms = as_parent.get(f"{COUNSELLING}/counsellors/{counsellor.id}/terms").json()
+    assert terms["payment"] == "charge"
+
+    response = book(as_parent, counsellor.id, child.id, amount="10.00")
+
+    assert response.status_code == 409
+    assert response.json()["error"]["code"] == "sms_not_connected"
+    assert caas_on.debits == []
+    assert db.scalar(select(CounsellingBooking.id)) is None
 
 
 def test_a_non_banglalink_number_books_free(

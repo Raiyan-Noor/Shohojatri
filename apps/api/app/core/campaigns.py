@@ -24,7 +24,6 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.applink import client as applink
-from app.applink import phone as applink_phone
 from app.core import districts, sms_consent
 from app.core.config import get_settings
 from app.core.dates import BD_TZ, today_bd
@@ -264,13 +263,15 @@ def send_sms_batch(db: Session, campaign: Campaign) -> BatchResult:
             # AppLink rejects bursts with E1318, and a rejected send is still a failed row.
             time.sleep(pace)
         try:
-            sent = applink.send_sms(
-                applink_phone.to_subscriber_id(user.phone or ""), _sms_text(campaign, user)
-            )
+            # Eligibility guarantees the id: ShohoBD accepts no plain number (subscribers.py).
+            sent = applink.send_sms(user.applink_subscriber_id or "", _sms_text(campaign, user))
         except applink.AppLinkStatusError as exc:
             recipient.sms_status_code = exc.status_code
             recipient.sms_state = SmsState.failed
             result.failed += 1
+            if exc.status_code == "E1951":
+                # No longer a subscriber: stop addressing them until they connect again.
+                user.applink_subscriber_id = None
             if exc.status_code == "E1319":
                 # The operator's daily ceiling: stop rather than burn the rest of the batch.
                 cap_reached = True

@@ -8,10 +8,14 @@ Only Banglalink numbers (019/014) can reach this flow — the AppLink app is reg
 operator alone. Every other number is refused locally, before any API call, and keeps the
 admin-issued temporary password route.
 
-The code is ours, sent as a plain SMS, and checked here. It used to be AppLink's own OTP, but
-that is a *subscription* OTP: verifying it registers the number with the app, and AppLink then
-refuses that number every later code (E1351, "user already registered"), so a parent could
-reset their password once.
+Two kinds of code, because ShohoBD is a masked-number AppLink application (`subscribers.py`):
+
+* **A user we can reach** (their AppLink id is stored) gets *our* code, texted to that id with
+  `/sms/send` and checked here. AppLink's own OTP would refuse them: it is a subscription OTP,
+  and an already-subscribed number gets E1351.
+* **A user we cannot reach yet** gets *AppLink's* code, sent to their plain number. Verifying it
+  subscribes them to ShohoBD and answers with their id, which is kept, so the next reset (and
+  any campaign SMS or ৳10 charge) can reach them.
 
 Two properties worth preserving if you change this file:
 
@@ -24,6 +28,7 @@ Two properties worth preserving if you change this file:
 
 import hashlib
 import hmac
+import logging
 import secrets
 from dataclasses import dataclass
 from datetime import datetime, timedelta
@@ -34,24 +39,29 @@ from sqlalchemy.orm import Session
 from app.applink import client as applink
 from app.applink import phone as applink_phone
 from app.applink import status as applink_status
-from app.core import rate_limit
+from app.core import rate_limit, subscribers
 from app.core.accounts import check_new_password
 from app.core.config import get_settings
 from app.core.errors import ApiError
+from app.core.otp_limits import (
+    OTP_LIFETIME,
+    RESEND_COOLDOWN,
+    digest,
+    ip_limit,
+    phone_limit,
+    verify_ip_limit,
+)
 from app.core.security import hash_password, normalize_phone
 from app.core.sessions import revoke_all_sessions
 from app.models import Locale, OtpChallenge, OtpPurpose, User
 from app.models.base import utcnow
 
-OTP_LIFETIME = timedelta(minutes=5)
+logger = logging.getLogger(__name__)
+
 CODE_DIGITS = 6
 # How long the verified handoff lasts, so a slow typist on the password screen isn't sent back
 # to the start to pay for another code.
 RESET_TOKEN_LIFETIME = timedelta(minutes=10)
-# A repeat request inside this window returns the same challenge and sends nothing, so a retry
-# loop or a double-tapped button costs neither quota nor the subscriber's money. After it, a
-# genuine "I never got the code" resend is allowed and counts against the daily cap.
-RESEND_COOLDOWN = timedelta(seconds=60)
 
 # Marks a demo-mode challenge (settings.otp_demo_mode), whose code is shown on screen instead of
 # sent. Kept in `reference_no` so a repeat request can show the same code again; the prefix
@@ -89,10 +99,6 @@ class VerifiedChallenge:
     expires_at: datetime
 
 
-def _digest(value: str) -> str:
-    return hashlib.sha256(value.encode()).hexdigest()
-
-
 def _code_hash(token: str, code: str) -> str:
     """Keyed, and bound to the challenge, so a leaked table row alone does not give the code."""
     key = get_settings().jwt_secret.encode()
@@ -105,32 +111,6 @@ def _new_code() -> str:
 
 def sms_text(code: str, locale: Locale) -> str:
     return _SMS[locale].format(code=code)
-
-
-def _ip_limit() -> rate_limit.Limit:
-    return rate_limit.Limit(
-        "otp_request_ip", get_settings().otp_requests_per_ip, timedelta(hours=1)
-    )
-
-
-def _phone_limit() -> rate_limit.Limit:
-    return rate_limit.Limit(
-        "otp_request_phone",
-        get_settings().otp_daily_cap_per_phone,
-        timedelta(hours=24),
-        code="otp_daily_limit",
-    )
-
-
-def _verify_ip_limit() -> rate_limit.Limit:
-    settings = get_settings()
-    # A legitimate user gets at most `otp_verify_attempts` guesses per code and at most
-    # `otp_requests_per_ip` codes an hour, so their product is the honest ceiling.
-    return rate_limit.Limit(
-        "otp_verify_ip",
-        settings.otp_requests_per_ip * settings.otp_verify_attempts,
-        timedelta(hours=1),
-    )
 
 
 def _live_challenge(db: Session, phone_hash: str) -> OtpChallenge | None:
@@ -149,13 +129,18 @@ def _live_challenge(db: Session, phone_hash: str) -> OtpChallenge | None:
     )
 
 
-def _send_code(phone: str, code: str, locale: Locale) -> str:
-    """Texts the code and returns AppLink's requestId, translating failures to ApiError."""
+def _text_code(db: Session, user: User, address: str, code: str) -> str | None:
+    """Texts our code to the user's AppLink id; returns the requestId.
+
+    None when AppLink says the id is no longer a subscriber (E1951): it is forgotten, and the
+    caller falls back to AppLink's own code, which subscribes the number again.
+    """
     try:
-        return applink.send_sms(
-            applink_phone.to_subscriber_id(phone), sms_text(code, locale)
-        ).request_id
+        return applink.send_sms(address, sms_text(code, user.preferred_locale)).request_id
     except applink.AppLinkStatusError as exc:
+        if exc.status_code == "E1951":
+            subscribers.lost(db, user, exc)
+            return None
         raise applink_status.api_error(exc.status_code) from exc
     except (applink.AppLinkNotConfiguredError, applink.AppLinkError) as exc:
         raise ApiError(503, "sms_unavailable") from exc
@@ -164,10 +149,10 @@ def _send_code(phone: str, code: str, locale: Locale) -> str:
 def request_reset(db: Session, client_ip: str, raw_phone: str) -> Challenge:
     """Starts a reset. Commits.
 
-    Raises 422 `invalid_phone`, 400 `otp_operator_unsupported`, 429 `otp_daily_limit` or
-    503 `sms_unavailable`.
+    Raises 422 `invalid_phone`, 400 `otp_operator_unsupported`, 429 `otp_daily_limit`,
+    409 `sms_already_subscribed` or 503 `sms_unavailable`.
     """
-    rate_limit.hit(db, _ip_limit(), client_ip)
+    rate_limit.hit(db, ip_limit(), client_ip)
 
     phone = normalize_phone(raw_phone)
     if phone is None:
@@ -180,16 +165,16 @@ def request_reset(db: Session, client_ip: str, raw_phone: str) -> Challenge:
     if not demo and not applink.is_configured():
         raise ApiError(503, "sms_unavailable")
 
-    phone_hash = _digest(phone)
+    phone_hash = digest(phone)
     now = utcnow()
     live = _live_challenge(db, phone_hash)
     if live is not None and now - live.created_at < RESEND_COOLDOWN:
         return Challenge(live.token, live.expires_at, _demo_code(live.reference_no))
 
     # Counted before the call, so a provider failure can't be used to bypass the cap.
-    phone_limit = _phone_limit()
-    rate_limit.check(db, phone_limit, phone)
-    rate_limit.record(db, phone_limit, phone)
+    limit = phone_limit()
+    rate_limit.check(db, limit, phone)
+    rate_limit.record(db, limit, phone)
 
     user = db.scalar(select(User).where(User.phone == phone))
     # A deactivated account behaves exactly like an unknown number: no SMS, decoy challenge.
@@ -200,10 +185,17 @@ def request_reset(db: Session, client_ip: str, raw_phone: str) -> Challenge:
     code_hash = reference_no = None
     if user is not None:
         code = _new_code()
-        code_hash = _code_hash(token, code)
-        reference_no = (
-            f"{DEMO_PREFIX}{code}" if demo else _send_code(phone, code, user.preferred_locale)
-        )
+        address = subscribers.address(user)
+        if demo:
+            code_hash, reference_no = _code_hash(token, code), f"{DEMO_PREFIX}{code}"
+        elif address is not None:
+            reference_no = _text_code(db, user, address, code)
+            if reference_no is not None:
+                code_hash = _code_hash(token, code)
+        if reference_no is None and not demo:
+            # Not reachable by our SMS: AppLink's code, which subscribes the number and tells
+            # us its id at verify.
+            reference_no = subscribers.request_code(phone)
     if live is not None:
         # One code at a time: the superseded one stops working immediately.
         live.expires_at = now
@@ -237,9 +229,10 @@ def _usable_challenge(db: Session, token: str) -> OtpChallenge:
 def verify_code(db: Session, client_ip: str, token: str, otp: str) -> VerifiedChallenge:
     """Checks one code and hands back a single-use token for the password step. Commits.
 
-    Raises 410 `otp_expired`, 400 `otp_invalid` or 429 `otp_too_many_attempts`.
+    Raises 410 `otp_expired`, 400 `otp_invalid`, 429 `otp_too_many_attempts` or
+    503 `sms_unavailable`.
     """
-    rate_limit.hit(db, _verify_ip_limit(), client_ip)
+    rate_limit.hit(db, verify_ip_limit(), client_ip)
 
     challenge = _usable_challenge(db, token)
     if challenge.verified_at is not None:
@@ -251,20 +244,31 @@ def verify_code(db: Session, client_ip: str, token: str, otp: str) -> VerifiedCh
     challenge.attempts += 1
     now = utcnow()
 
-    # A decoy has no code to be right, which makes it indistinguishable from a wrong one.
-    if challenge.code_hash is None or not hmac.compare_digest(
-        challenge.code_hash, _code_hash(challenge.token, otp)
-    ):
+    user = db.get(User, challenge.user_id) if challenge.user_id is not None else None
+    learnt = ""
+    if challenge.code_hash is not None:
+        if not hmac.compare_digest(challenge.code_hash, _code_hash(challenge.token, otp)):
+            db.commit()
+            raise ApiError(400, "otp_invalid")
+    elif user is not None and challenge.reference_no is not None:
+        # AppLink's code: the attempt is committed before the call, so a failure still counts.
+        db.commit()
+        learnt = subscribers.check_code(challenge.reference_no, otp)
+        if not learnt:
+            logger.warning("AppLink verified a reset code without a subscriberId")
+    else:
+        # A decoy has no code to be right, which makes it indistinguishable from a wrong one.
         db.commit()
         raise ApiError(400, "otp_invalid")
 
     reset_token = secrets.token_urlsafe(24)
     challenge.verified_at = now
-    challenge.reset_token_hash = _digest(reset_token)
+    challenge.reset_token_hash = digest(reset_token)
     challenge.reset_expires_at = now + RESET_TOKEN_LIFETIME
-    user = db.get(User, challenge.user_id) if challenge.user_id is not None else None
     if user is not None:
         user.phone_verified_at = now
+        if learnt:
+            subscribers.remember(db, user, learnt)
     db.commit()
     return VerifiedChallenge(reset_token, challenge.reset_expires_at)
 
@@ -282,7 +286,7 @@ def complete_reset(db: Session, token: str, reset_token: str, new_password: str)
         or challenge.reset_expires_at <= utcnow()
     ):
         raise ApiError(410, "otp_expired")
-    if not secrets.compare_digest(challenge.reset_token_hash, _digest(reset_token)):
+    if not secrets.compare_digest(challenge.reset_token_hash, digest(reset_token)):
         raise ApiError(410, "otp_expired")
 
     # Before anything is consumed, so a rejected password leaves the code usable and the user

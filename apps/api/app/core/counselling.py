@@ -395,6 +395,9 @@ def create_booking(
     _check_limits(db, parent, terms, now)
 
     is_charge = terms.payment is BookingPayment.charge
+    if is_charge:
+        # Before the slot is held: a parent not yet connected to AppLink cannot be charged.
+        caas.subscriber_id(parent)
     booking = CounsellingBooking(
         parent_id=parent.id,
         child_id=child.id,

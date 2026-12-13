@@ -44,6 +44,12 @@ _MEANINGS: dict[str, Meaning] = {
     # The number isn't on an operator this app is registered for. Normally caught locally by
     # `phone.is_banglalink` before any call, so reaching here is worth noticing.
     "E1301": Meaning(400, "otp_operator_unsupported", "warning"),
+    # The number is subscribed, but we never learnt its AppLink id (core/subscribers.py), so
+    # AppLink will not send it another subscription code. Texting STOP resets that.
+    "E1351": Meaning(409, "sms_already_subscribed", "warning"),
+    # On a masked-number application: the address is not a current subscriber's id. For an id
+    # we stored, that means they unsubscribed since; the caller forgets it.
+    "E1951": Meaning(409, "sms_not_connected", "warning"),
     # Our fault, and nothing the user can do.
     "E1313": Meaning(503, "sms_unavailable", "error"),  # credentials rejected
     "E1303": Meaning(503, "sms_unavailable", "error"),  # calling IP not provisioned

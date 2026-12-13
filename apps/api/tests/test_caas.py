@@ -31,6 +31,8 @@ NOTIFY = "/api/v1/caas/charging-notification"
 SECRET = "hook-secret"
 PHONE = "+8801912345678"
 SUBSCRIBER = "tel:8801912345678"
+# What AppLink knows the parent by on ShohoBD, a masked-number application (core/subscribers.py).
+MASKED = "tel:9f3c1e5a7b2d4c6e8a0b"
 CORRELATOR = "8801442233146169943053700500040"
 TIPS = Product(key="tips", name_bn="টিপস", name_en="Tips", amount=Decimal("5.00"))
 
@@ -193,7 +195,7 @@ def fake(configured: None, monkeypatch: pytest.MonkeyPatch) -> Iterator[FakeCaas
 
 @pytest.fixture
 def parent(make_user: MakeUser) -> User:
-    return make_user(Role.parent, email="parent@test.bd", phone=PHONE)
+    return make_user(Role.parent, email="parent@test.bd", phone=PHONE, applink_subscriber_id=MASKED)
 
 
 @pytest.fixture
@@ -250,12 +252,13 @@ def test_a_full_charge(fake: FakeCaas, as_parent: TestClient, db: Session) -> No
     # The capability that verifies the charge never reaches the browser.
     assert CORRELATOR not in started.text
     row = charge_row(db, charge["id"])
-    assert fake.debits == [(row.external_trx_id, SUBSCRIBER, "5.00")]
+    # The stored AppLink id, never the plain number: ShohoBD refuses those (E1951).
+    assert fake.debits == [(row.external_trx_id, MASKED, "5.00")]
     assert row.consent_at is not None
 
     verified = as_parent.post(f"/api/v1/payments/{charge['id']}/verify", json={"otp": "123456"})
     assert verified.json()["state"] == "submitted"
-    assert fake.verifies == [(CORRELATOR, "123456", SUBSCRIBER)]
+    assert fake.verifies == [(CORRELATOR, "123456", MASKED)]
 
     assert notify(as_parent, row.external_trx_id).json() == {
         "statusCode": "S1000",

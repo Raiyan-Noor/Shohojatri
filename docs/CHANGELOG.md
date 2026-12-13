@@ -1,5 +1,25 @@
 # Changelog
 
+## Reaching parents through AppLink's masked ids (2026-12-13)
+
+- ShohoBD is a masked-number AppLink app: SMS, CaaS and lookups accept only the opaque
+  `tel:<id>` AppLink gives a subscriber, and a plain number gets `E1951` ("Format of the address
+  is invalid"). That is why the reset SMS, campaign SMS and the ৳10 charge all failed live.
+- The id comes from `/otp/verify`, so it is now kept as `users.applink_subscriber_id`
+  (migration `a9e4c2b7d150`; `core/subscribers.py`), learnt by a reset or by connecting from
+  Settings or the booking screen (`POST /me/sms-connection` → `/verify`). `UserOut.sms_connected`
+  says whether it is set; the id never leaves the server.
+- Reset: a connected user gets our code by SMS to their id; anyone else gets AppLink's code,
+  which connects them (and subscribes the number at ৳1.39 a day, which the screen now says). A
+  lapsed id (`E1951`) is forgotten and AppLink's code sent instead; `E1351` (subscribed before ids
+  were kept) answers `409 sms_already_subscribed` with the STOP-and-retry instruction.
+- Campaign SMS go to the id (`skipped_not_connected` otherwise); the ৳10 charge too, with
+  `409 sms_not_connected` refused before any slot is held. STOP texts and `UNREGISTERED` notices
+  are matched by the id. The shared code limits moved to `core/otp_limits.py`.
+- Tests: an autouse guard in `conftest.py` fails any test that would reach AppLink (one did,
+  with fake credentials, while this was being built). The code field says "Code from the SMS":
+  AppLink's codes are 5 digits.
+
 ## Password-reset codes are ours, sent by plain SMS (2026-12-13)
 
 - AppLink's `/otp/request` is a subscription OTP: verifying a code registers the number, and

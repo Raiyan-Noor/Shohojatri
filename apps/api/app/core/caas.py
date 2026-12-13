@@ -84,10 +84,16 @@ def get_charge(db: Session, user: User, charge_id: int) -> CaasCharge:
     return charge
 
 
-def _subscriber_id(user: User) -> str:
+def subscriber_id(user: User) -> str:
+    """The AppLink id to charge. ShohoBD accepts no plain number (core/subscribers.py).
+
+    Raises 400 `caas_operator_unsupported` or 409 `sms_not_connected`.
+    """
     if not user.phone or not applink_phone.is_banglalink(user.phone):
         raise ApiError(400, "caas_operator_unsupported")
-    return applink_phone.to_subscriber_id(user.phone)
+    if user.applink_subscriber_id is None:
+        raise ApiError(409, "sms_not_connected")
+    return user.applink_subscriber_id
 
 
 def _fail(db: Session, charge: CaasCharge, state: CaasChargeState, code: str) -> None:
@@ -102,6 +108,9 @@ def _raise_for(code: str) -> ApiError:
     if code == "E1343":
         # Limited Production: only numbers on the portal's whitelist can be charged.
         return ApiError(403, "caas_number_not_allowed")
+    if code == "E1951":
+        # The stored id is no longer a subscriber; the caller has forgotten it.
+        return ApiError(409, "sms_not_connected")
     return ApiError(503, "caas_unavailable")
 
 
@@ -116,7 +125,11 @@ def start_standalone(
 
 
 def can_charge(user: User) -> bool:
-    """Whether a charge could be started for this user at all: CaaS on, a Banglalink number."""
+    """Whether a charge could be started for this user at all: CaaS on, a Banglalink number.
+
+    Not whether they are connected to AppLink yet: the booking screen offers that step, and
+    `subscriber_id` refuses the charge itself until it is done.
+    """
     return (
         applink.caas_configured()
         and bool(user.phone)
@@ -137,7 +150,7 @@ def start(db: Session, user: User, product_key: str, confirmed_amount: str) -> C
         raise ApiError(404, "caas_product_unknown")
     if confirmed_amount.strip() != product.amount_text:
         raise ApiError(409, "caas_amount_changed", detail={"amount": product.amount_text})
-    subscriber_id = _subscriber_id(user)
+    address = subscriber_id(user)
     rate_limit.hit(
         db,
         rate_limit.Limit(
@@ -154,7 +167,7 @@ def start(db: Session, user: User, product_key: str, confirmed_amount: str) -> C
         amount=product.amount,
         currency="BDT",
         state=CaasChargeState.initiated,
-        subscriber_hash=digest(subscriber_id),
+        subscriber_hash=digest(address),
         consent_at=now,
     )
     db.add(charge)
@@ -163,9 +176,12 @@ def start(db: Session, user: User, product_key: str, confirmed_amount: str) -> C
     db.commit()
 
     try:
-        debit = applink.caas_debit(charge.external_trx_id, subscriber_id, product.amount_text)
+        debit = applink.caas_debit(charge.external_trx_id, address, product.amount_text)
     except applink.AppLinkStatusError as exc:
         _fail(db, charge, CaasChargeState.failed, exc.status_code)
+        if exc.status_code == "E1951":
+            user.applink_subscriber_id = None
+            db.commit()
         raise _raise_for(exc.status_code) from exc
     except applink.AppLinkError:
         # We do not know whether an OTP went out. Never start another debit to find out.
@@ -187,8 +203,8 @@ def verify(db: Session, user: User, charge: CaasCharge, otp: str) -> CaasCharge:
     """Sends the parent's code. A wrong code may be retried on the same charge. Commits."""
     if charge.state is not CaasChargeState.otp_sent or not charge.request_correlator:
         raise ApiError(409, "caas_charge_not_awaiting_otp", detail={"state": charge.state.value})
-    subscriber_id = _subscriber_id(user)
-    if digest(subscriber_id) != charge.subscriber_hash:
+    address = subscriber_id(user)
+    if digest(address) != charge.subscriber_hash:
         raise ApiError(409, "caas_phone_changed")
     if charge.otp_attempts >= get_settings().otp_verify_attempts:
         _fail(db, charge, CaasChargeState.expired, "attempts")
@@ -197,7 +213,7 @@ def verify(db: Session, user: User, charge: CaasCharge, otp: str) -> CaasCharge:
     db.commit()
 
     try:
-        applink.caas_verify(charge.request_correlator, otp.strip(), subscriber_id)
+        applink.caas_verify(charge.request_correlator, otp.strip(), address)
     except applink.AppLinkStatusError as exc:
         code = exc.status_code
         if code == "E1850":

@@ -54,6 +54,28 @@ from app.models import Base, Child, Role, User
 
 PASSWORD = "demo1234"
 
+
+@pytest.fixture(autouse=True)
+def no_real_applink(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A test that sets AppLink credentials and forgets to fake a call must fail, not send.
+
+    Every real call is a message somebody pays for. Faking the client's functions bypasses
+    this; tests/test_applink_client.py replaces `_client` itself, after this has run.
+    """
+    import httpx
+
+    from app.applink import client as applink
+
+    def refuse(request: httpx.Request) -> httpx.Response:
+        raise AssertionError(f"a test tried to reach AppLink: {request.url.path}")
+
+    monkeypatch.setattr(
+        applink,
+        "_client",
+        lambda *_args, **_kwargs: httpx.Client(transport=httpx.MockTransport(refuse)),
+    )
+
+
 # Production-cost argon2 makes each login ~0.1 s, and the permission matrix logs in ~200 times.
 # Hashes record their own parameters, so verification is unaffected.
 security._hasher = PasswordHasher(time_cost=1, memory_cost=1024, parallelism=1)

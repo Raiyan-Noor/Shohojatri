@@ -7,6 +7,7 @@ import { useState } from "react";
 import { QueryView } from "@/components/app/query-view";
 import { OtpInput } from "@/components/auth/otp-input";
 import { ConsentPoints, EmergencyNote, useFormatTime } from "@/components/counselling/parts";
+import { SmsConnect } from "@/components/parent/sms-connect";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Chip } from "@/components/ui/chip";
@@ -16,6 +17,7 @@ import { Switch } from "@/components/ui/switch";
 import { SelectField, TextAreaField } from "@/components/ui/text-field";
 import { ApiRequestError } from "@/lib/api/client";
 import { useErrorMessage } from "@/lib/api/error-message";
+import { useMe } from "@/lib/auth/session";
 import { useChildren } from "@/lib/children/queries";
 import {
   type BookingTerms,
@@ -62,6 +64,7 @@ function Flow({ counsellor }: { counsellor: CounsellorCard }) {
   const slots = useSlots(counsellor.id);
   const children = useChildren();
   const create = useCreateBooking();
+  const me = useMe().data;
 
   const [step, setStep] = useState<Step>("slot");
   const [slot, setSlot] = useState<string | null>(null);
@@ -207,10 +210,13 @@ function Flow({ counsellor }: { counsellor: CounsellorCard }) {
               />
               <PriceBox terms={current} />
               <EmergencyNote />
+              {/* The ৳10 reaches AppLink only through the id connecting gives us. */}
+              {current.payment === "charge" && me && !me.sms_connected && <SmsConnect compact />}
               <Nav
                 onBack={() => setStep("details")}
                 onNext={() => submit(current)}
                 nextLabel={current.payment === "charge" ? t("payAndBook") : t("agreeAndBook")}
+                nextDisabled={current.payment === "charge" && !me?.sms_connected}
                 busy={create.isPending}
               />
             </Card>

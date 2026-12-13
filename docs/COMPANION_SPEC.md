@@ -45,12 +45,16 @@ Specialists are onboarded only by Admin (name, specialty, registration number, o
 
 **Accounts and passwords.** Login is by email or Bangladeshi mobile number (normalised to `+8801XXXXXXXXX`; Bangla digits accepted). Passwords: at least 8 characters including a digit. A user with `must_change_password` can log in, but every endpoint except `GET /me` and `POST /auth/change-password` answers 403 `password_change_required` until they set their own (no current password needed while replacing a temporary one). Password change, temporary-password reset and deactivation revoke the user's sessions; deactivation takes effect immediately.
 
-**Password reset by SMS code.** A **Banglalink** number (019/014) can reset its own password: `POST /auth/password-reset/request` → `verify` → `complete`. The code is valid 5 minutes, at most 3 codes per number per Bangladesh day, 5 guesses per code, and a repeat request inside 60 seconds returns the same challenge without sending a second message. Verify and complete are separate calls so a rejected password cannot burn the code. The code is ours: six random digits, sent as a plain SMS (`/sms/send`) in the user's language and stored only as an HMAC bound to its challenge. It is not AppLink's `/otp/request`, which is a subscription OTP: verifying it registers the number with the app, after which AppLink refuses that number every further code (`E1351`, measured 2026-12-13), so a parent could reset only once. A completed reset sets `users.phone_verified_at`, clears `must_change_password` and revokes the user's other sessions, so it is also how someone escapes a lost temporary password.
+**Password reset by SMS code.** A **Banglalink** number (019/014) can reset its own password: `POST /auth/password-reset/request` → `verify` → `complete`. The code is valid 5 minutes, at most 3 codes per number per Bangladesh day, 5 guesses per code, and a repeat request inside 60 seconds returns the same challenge without sending a second message. Verify and complete are separate calls so a rejected password cannot burn the code. Which code depends on whether AppLink can already reach the user (§3.1.1): a **connected** user gets *our* code, six random digits sent as a plain SMS (`/sms/send`) to their AppLink id in their language and stored only as an HMAC bound to its challenge; anyone else gets *AppLink's* code to their plain number, and verifying it connects them. If our SMS is refused because they unsubscribed since (`E1951`), the id is forgotten and AppLink's code is sent instead. A number subscribed before ids were kept gets `409 sms_already_subscribed` (AppLink's `E1351`), which tells them to text `sjbd STOP` to 21213 and try again. A completed reset sets `users.phone_verified_at`, clears `must_change_password` and revokes the user's other sessions, so it is also how someone escapes a lost temporary password.
 
 Three things are deliberately true of this flow:
 - **The operator may charge the subscriber** for the SMS (~2 BDT measured for AppLink's own OTP; a plain SMS is unmeasured), so the request screen says so before a code is sent. See OPEN_QUESTIONS #22 and #23.
 - **Only Banglalink numbers can be reached**, because the AppLink app is registered for that operator alone. Every other prefix is refused locally with `otp_operator_unsupported` — no API call, no cost — and keeps the admin temporary-password route. So does any deploy without AppLink credentials, which answers `sms_unavailable`.
 - **The endpoint never reveals who has an account.** A number with no user still gets a stored challenge and an identical response; it has no code and no SMS was sent, and a later verify fails exactly as a wrong code does. The per-number cap counts those decoys, or watching which numbers hit the cap would itself reveal who is registered.
+
+#### 3.1.1 Reaching a user through AppLink
+
+ShohoBD is a **masked-number** AppLink application (measured 2026-12-13): AppLink names each subscriber by an opaque `tel:<id>`, and SMS, CaaS and subscription lookups accept nothing else — a plain number gets `E1951` "Format of the address is invalid". Only AppLink's OTP takes a plain number, and its `/otp/verify` answer is the one place that gives us the id *and* says whose it is. So that id is kept as `users.applink_subscriber_id` (opaque: never parsed, logged or sent to the browser; `UserOut.sms_connected` says whether it is set), learnt by a password reset or by **connecting** from Settings or the booking screen (`POST /me/sms-connection` → `/verify`, same caps as a reset). Verifying AppLink's code also **subscribes the number to ShohoBD at ৳1.39 a day** (auto-renewing until the user texts `sjbd STOP` to 21213), and every screen that sends one says so first. An `UNREGISTERED` subscription notice, or `E1951` on a send, forgets the id. Campaign SMS (§17.4) and the ৳10 charge (COUNSELLING_SPEC §4.2) go only to a stored id.
 
 ### 3.2 Scopes
 
@@ -259,7 +263,8 @@ Numbers and tables are computed deterministically; the LLM writes the narrative 
 users(id, role[parent|teacher|specialist|admin], name, email, phone, phone_verified_at, password_hash,
       preferred_locale, organisation, registration_no, specialty, verified, must_change_password,
       created_at, is_active,
-      district?, sms_informative_opt_in_at?, sms_promotional_opt_in_at?, sms_stopped_at?)
+      district?, sms_informative_opt_in_at?, sms_promotional_opt_in_at?, sms_stopped_at?,
+      applink_subscriber_id?)  -- AppLink's opaque id for the number (§3.1.1); NULL = not connected
       -- email stored lower-cased, phone as +8801XXXXXXXXX; either one logs in
       -- phone_verified_at set by a reset code (§3.1); the sms_* timestamps are consent, NULL = never
       -- sms_stopped_at (a STOP text) overrides both opt-ins; district is a code from core/districts.py
@@ -414,7 +419,8 @@ screen where the user can see what they are agreeing to.
 
 Eligibility is decided in one place (`app/core/sms_consent.py`) and the reason an SMS was not
 sent is kept on the recipient row: `skipped_no_phone`, `skipped_not_banglalink`,
-`skipped_no_consent`, `skipped_stopped`, `skipped_not_requested`.
+`skipped_not_connected` (no AppLink id yet, §3.1.1), `skipped_no_consent`, `skipped_stopped`,
+`skipped_not_requested`.
 
 ### 17.5 Sending
 
@@ -456,7 +462,10 @@ unauthenticated and AppLink signs nothing, so:
   retries anything else;
 - the stored payload has the subscriber's number redacted to `tel:88*********78` (CLAUDE.md §11),
   keeping a hash so the same number can be recognised across events;
-- **a payload may only append an event row, move a delivery state, or withdraw SMS consent.** It
+- incoming SMS are matched to a user by the stored AppLink id (§3.1.1), falling back to the
+  plain number for a plain-number application; an `UNREGISTERED` notice forgets that id;
+- **a payload may only append an event row, move a delivery state, withdraw SMS consent or
+  forget an AppLink id.** It
   never verifies a phone, grants access, changes a password or creates a session. Acting on STOP
   is safe precisely because the only direction available is off.
 
@@ -466,6 +475,7 @@ unauthenticated and AppLink signs nothing, so:
 GET/POST /admin/campaigns · GET/PATCH/DELETE /admin/campaigns/{id}
 POST /admin/campaigns/{id}/preview|send|send-sms-batch|cancel
 PUT /me/sms-preferences {informative?, promotional?, district?}
+POST /me/sms-connection → {token, expires_at} · POST /me/sms-connection/verify {token, otp}  (§3.1.1)
 GET /districts                                    (codes by division; names in the catalogue)
 POST /sms/inbound · /sms/subscription-notifications · /sms/delivery-reports   (AppLink, ?k=secret)
 POST /auth/password-reset/request|verify|complete                             (§3.1)

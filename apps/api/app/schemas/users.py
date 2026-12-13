@@ -32,6 +32,9 @@ class UserOut(BaseModel):
     sms_informative_opt_in_at: datetime | None = None
     sms_promotional_opt_in_at: datetime | None = None
     sms_stopped_at: datetime | None = None
+    # Whether AppLink can reach this user (core/subscribers.py). The id itself never leaves
+    # the server.
+    sms_connected: bool = False
     # Set for a specialist an admin put on the review panel. `homePathFor` then sends them to
     # /reviews rather than /specialist.
     panel_reviewer_since: datetime | None = None
@@ -113,6 +116,18 @@ class PasswordResetCompleteRequest(BaseModel):
     reset_id: Annotated[str, StringConstraints(strip_whitespace=True, max_length=32)]
     reset_token: Annotated[str, StringConstraints(strip_whitespace=True, max_length=64)]
     new_password: Password
+
+
+class SmsConnectStarted(BaseModel):
+    token: str
+    expires_at: datetime
+
+
+class SmsConnectVerifyRequest(BaseModel):
+    token: Annotated[str, StringConstraints(strip_whitespace=True, max_length=32)]
+    otp: Annotated[
+        str, StringConstraints(strip_whitespace=True, min_length=4, max_length=8, pattern=r"^\d+$")
+    ]
 
 
 class UpdateMeRequest(BaseModel):

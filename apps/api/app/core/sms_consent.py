@@ -48,6 +48,9 @@ def sms_eligibility(user: User, kind: CampaignKind) -> SmsState:
     # The AppLink app is registered for Banglalink alone; other operators are unreachable.
     if not applink_phone.is_banglalink(user.phone):
         return SmsState.skipped_not_banglalink
+    # AppLink reaches a subscriber only by the id it gave us (core/subscribers.py).
+    if user.applink_subscriber_id is None:
+        return SmsState.skipped_not_connected
     return SmsState.queued
 
 

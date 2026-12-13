@@ -26,6 +26,12 @@ export function normalizePhone(value: string): string | null {
   return match ? `+880${match[1]}` : null;
 }
 
+/** Whether AppLink can reach the number: Shohojatri's app is registered for Banglalink alone
+ *  (019/014), matching `applink/phone.py`'s `is_banglalink`. Takes a normalised +880 number. */
+export function isBanglalink(phone: string): boolean {
+  return /^\+880(19|14)\d{8}$/.test(phone);
+}
+
 /** +8801712345678 → 01712-345678, in Bangla digits for bn. */
 export function formatPhone(phone: string, locale: string): string {
   const local = phone.replace(/^\+880/, "0");

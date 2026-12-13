@@ -80,6 +80,7 @@ class SmsState(StrEnum):
 
     skipped_no_phone = "skipped_no_phone"
     skipped_not_banglalink = "skipped_not_banglalink"
+    skipped_not_connected = "skipped_not_connected"  # no AppLink id yet (core/subscribers.py)
     skipped_no_consent = "skipped_no_consent"
     skipped_stopped = "skipped_stopped"
     skipped_not_requested = "skipped_not_requested"  # the campaign is in-app only

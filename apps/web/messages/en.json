@@ -165,12 +165,12 @@
       "phoneLabel": "Mobile number",
       "phonePlaceholder": "01912 345678",
       "operatorNote": "Only Banglalink numbers (019 or 014) can receive a code right now.",
-      "chargeNote": "Your mobile operator may charge about 2 BDT for this SMS.",
+      "chargeNote": "Your mobile operator may charge about 2 BDT for this SMS. If your number isn't connected to Shohojatri's SMS service yet, this code also connects it, which costs ৳1.39 a day until you text sjbd STOP to 21213.",
       "submit": "Send the code",
       "backToLogin": "Back to login",
       "codeTitle": "Type the code",
       "codeSubtitle": "We sent a code by SMS to {phone}.",
-      "codeLabel": "6-digit code",
+      "codeLabel": "Code from the SMS",
       "verify": "Continue",
       "resend": "Send a new code",
       "resendIn": "You can ask for a new code in {seconds, number}s",
@@ -737,7 +737,8 @@
         "skipped_not_banglalink": "Not on Banglalink, so we can't text them",
         "skipped_no_consent": "Haven't asked for SMS of this kind",
         "skipped_stopped": "Texted STOP",
-        "skipped_not_requested": "This notice is app-only"
+        "skipped_not_requested": "This notice is app-only",
+        "skipped_not_connected": "Number not connected for SMS yet"
       },
       "state": {
         "queued": "Waiting",
@@ -936,7 +937,11 @@
     "availability_invalid": "Some hours overlap or end before they start.",
     "time_off_invalid": "Each time off must end after it starts.",
     "credit_not_forfeited": "That credit isn't forfeited.",
-    "webhook_rejected": "Refused."
+    "webhook_rejected": "Refused.",
+    "sms_already_subscribed": "This number is already signed up to Shohojatri's SMS service, but we can't reach it from here yet. Text sjbd STOP to 21213, wait for the reply, then try again.",
+    "sms_not_connected": "First connect your number to Shohojatri's SMS service.",
+    "sms_already_connected": "Your number is already connected.",
+    "sms_no_phone": "Add a mobile number to your account first."
   },
   "demo": {
     "profiles": {
@@ -978,7 +983,17 @@
       "districtLabel": "Your district",
       "districtHint": "Only used to show notices about your own area. Leave it empty and you'll get the nationwide ones.",
       "districtNone": "Not set",
-      "saved": "Saved"
+      "saved": "Saved",
+      "connect": {
+        "title": "Connect your number for SMS",
+        "body": "To get SMS from Shohojatri, and to pay the ৳10 booking charge from your mobile balance, your Banglalink number has to join Shohojatri's SMS service.",
+        "charge": "Banglalink charges ৳1.39 a day for it (tax included), until you text sjbd STOP to 21213.",
+        "send": "Agree and send the code",
+        "codeBody": "Banglalink has sent you a code by SMS. Type it here.",
+        "confirm": "Connect",
+        "startAgain": "Start again",
+        "connected": "Your number is connected for SMS."
+      }
     }
   },
   "results": {

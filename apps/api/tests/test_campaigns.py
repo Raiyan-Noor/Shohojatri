@@ -106,6 +106,11 @@ _phones = iter(range(10_000_000, 11_000_000))
 AUTO = "auto"
 
 
+def masked(phone: str) -> str:
+    """A stand-in for the opaque id AppLink gives a subscriber on ShohoBD (core/subscribers.py)."""
+    return f"tel:m{phone.removeprefix('+')}"
+
+
 def opted_in(
     make_user: MakeUser,
     *,
@@ -114,16 +119,19 @@ def opted_in(
     informative: bool = True,
     promotional: bool = False,
     stopped: bool = False,
+    connected: bool = True,
     **fields: Any,
 ) -> User:
     now = utcnow()
+    number = f"+88019{next(_phones)}" if phone == AUTO else phone
     return make_user(
         Role.parent,
         email=email,
-        phone=f"+88019{next(_phones)}" if phone == AUTO else phone,
+        phone=number,
         sms_informative_opt_in_at=now if informative else None,
         sms_promotional_opt_in_at=now if promotional else None,
         sms_stopped_at=now if stopped else None,
+        applink_subscriber_id=masked(number) if connected and number else None,
         **fields,
     )
 
@@ -422,8 +430,9 @@ def test_each_user_gets_the_sms_in_their_own_language(
     admin.post(f"{CAMPAIGNS}/{campaign_id}/send-sms-batch")
 
     messages = dict(fake_applink.sent)
-    assert messages["tel:8801912345670"] == draft_body()["sms_text_bn"]
-    assert messages["tel:8801912345671"] == draft_body()["sms_text_en"]
+    # Sent to AppLink's id for each parent, never the plain number (ShohoBD refuses those).
+    assert messages[masked("+8801912345670")] == draft_body()["sms_text_bn"]
+    assert messages[masked("+8801912345671")] == draft_body()["sms_text_en"]
 
 
 def test_our_daily_cap_stops_a_batch(
@@ -469,6 +478,36 @@ def test_the_operators_daily_limit_stops_a_batch(
     )
     campaign = db.get(Campaign, campaign_id)
     assert campaign is not None and campaign.status == CampaignStatus.sending
+
+
+def test_a_parent_applink_cannot_reach_yet_is_skipped(
+    admin: TestClient, make_user: MakeUser, fake_applink: FakeAppLink, db: Session
+) -> None:
+    """Opted in, on Banglalink, but never connected: ShohoBD accepts no plain number."""
+    opted_in(make_user, email="a@test.bd", connected=False)
+    campaign_id = create(admin)
+
+    body = admin.post(f"{CAMPAIGNS}/{campaign_id}/send").json()
+
+    assert body["reach"]["sms_queued"] == 0
+    assert body["reach"]["skipped"] == {"skipped_not_connected": 1}
+    assert db.scalar(select(CampaignRecipient.sms_state)) == SmsState.skipped_not_connected
+
+
+def test_an_unsubscribed_parent_is_forgotten(
+    admin: TestClient, make_user: MakeUser, fake_applink: FakeAppLink, db: Session
+) -> None:
+    """E1951 on a stored id: they left ShohoBD, so stop addressing them until they reconnect."""
+    parent = opted_in(make_user, email="a@test.bd", phone="+8801912345670")
+    fake_applink.error = applink.AppLinkStatusError("E1951", "User Already UnRegistered")
+    campaign_id = create(admin)
+    admin.post(f"{CAMPAIGNS}/{campaign_id}/send")
+
+    result = admin.post(f"{CAMPAIGNS}/{campaign_id}/send-sms-batch").json()
+
+    assert result["failed"] == 1
+    db.expire_all()
+    assert db.get(User, parent.id).applink_subscriber_id is None  # type: ignore[union-attr]
 
 
 def test_a_failed_send_is_recorded_and_the_batch_continues(

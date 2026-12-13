@@ -16,9 +16,8 @@ from typing import Any
 from fastapi import APIRouter, Request
 from sqlalchemy import select
 
-from app.applink import phone as applink_phone
 from app.core import applink_webhooks as webhooks
-from app.core import sms_consent
+from app.core import sms_consent, subscribers
 from app.core.deps import DbSession
 from app.models import (
     AppLinkEventKind,
@@ -63,9 +62,9 @@ _INTERIM = frozenset({"ACCEPTED", "ACCEPTD", "UNKNOWN", "ENROUTE"})
 
 
 def _user_for(db: DbSession, payload: dict[str, Any]) -> User | None:
+    # On a masked-number application the address is the stored AppLink id, not a number.
     raw = webhooks.first(payload, webhooks.NUMBER_KEYS)
-    phone = applink_phone.from_subscriber_id(raw) if raw else None
-    return db.scalar(select(User).where(User.phone == phone)) if phone else None
+    return subscribers.user_for(db, raw) if raw else None
 
 
 @router.post("/inbound", operation_id="smsInbound")
@@ -99,14 +98,18 @@ def sms_inbound(payload: dict[str, Any], request: Request, db: DbSession) -> App
 def subscription_notification(
     payload: dict[str, Any], request: Request, db: DbSession
 ) -> AppLinkAck:
-    """AppLink's DCB subscription status changing. Recorded only.
+    """AppLink's subscription status changing. Recorded; an unsubscribe also forgets the id.
 
-    Deliberately inert: this is the signal that would tell us a verification enrolled someone
-    in a charged subscription (OPEN_QUESTIONS #22), and reading it is how we find out, but it
-    must never change anything on its own.
+    Forgetting is the one effect, and it only ever *stops* us addressing someone (they connect
+    again from Settings), so a forged payload can do no more than a STOP could. A REGISTERED
+    notice changes nothing: it does not say whose number it is, `/otp/verify` does.
     """
     webhooks.guard(db, request)
     webhooks.record(db, request, AppLinkEventKind.subscription_notification, payload)
+    raw = webhooks.first(payload, webhooks.NUMBER_KEYS)
+    status = str(payload.get("status") or "").strip().upper()
+    if raw and status.startswith("UNREGISTERED"):
+        subscribers.forget(db, raw)
     db.commit()
     return AppLinkAck()
 

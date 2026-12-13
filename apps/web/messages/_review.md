@@ -190,3 +190,7 @@ it has been read by one yet.
 - // TODO(bn-review) The password-reset SMS (`_SMS` in `apps/api/app/core/password_reset.py`,
   not in this folder because the API sends it): "সহযাত্রী পাসওয়ার্ড কোড {code}। ৫ মিনিট কাজ করবে।
   কাউকে বলবেন না।" Must stay within 70 characters (one SMS); a test checks.
+- // TODO(bn-review) `settings.messages.connect.*`, `auth.forgot.chargeNote`,
+  `errors.sms_already_subscribed` — connecting a number to Shohojatri's SMS service, which
+  Banglalink bills at ১.৩৯ টাকা a day. The charge must read plainly, and "যুক্ত করুন" for
+  "connect" should be checked.

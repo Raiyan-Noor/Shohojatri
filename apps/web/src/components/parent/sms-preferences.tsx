@@ -9,8 +9,10 @@ import { SelectField } from "@/components/ui/text-field";
 import { Switch } from "@/components/ui/switch";
 import { useToast } from "@/components/ui/use-toast";
 import { api, unwrap } from "@/lib/api/client";
+import { SmsConnect } from "@/components/parent/sms-connect";
 import { useErrorMessage } from "@/lib/api/error-message";
 import { useSmsAvailable } from "@/lib/app/client-config";
+import { isBanglalink } from "@/lib/auth/rules";
 import { ME_KEY, useMe } from "@/lib/auth/session";
 
 type DistrictKey = Parameters<ReturnType<typeof useTranslations<"districts">>>[0];
@@ -73,6 +75,9 @@ export function SmsPreferences() {
           <span>{t("stoppedBody")}</span>
         </Card>
       )}
+
+      {/* The switches are consent; this is what lets AppLink actually reach the number. */}
+      {smsAvailable && me.phone && isBanglalink(me.phone) && <SmsConnect />}
 
       <fieldset className="m-0 flex flex-col gap-3.5 border-0 p-0" disabled={save.isPending}>
         <Toggle

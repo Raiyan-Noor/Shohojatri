@@ -90,8 +90,10 @@ counts, nothing is ever retried, the number is stored only as a hash.
 
 ### 4.2 How a booking is paid, in order
 1. **An available credit** (§5) is used. No charge, no OTP.
-2. **Otherwise the CaaS charge.** `POST /counselling/bookings` creates the `held` booking *and*
-   starts the debit; the parent enters the OTP through the existing
+2. **Otherwise the CaaS charge.** It goes to the parent's AppLink id (COMPANION_SPEC §3.1.1), so
+   a parent not yet connected is shown the connect step on the consent screen, and the booking
+   API refuses with `409 sms_not_connected` before any slot is held. `POST /counselling/bookings`
+   creates the `held` booking *and* starts the debit; the parent enters the OTP through the existing
    `POST /payments/{id}/verify`. The booking confirms when the charging notification makes the
    charge `charged`.
 3. **Otherwise the charge is waived** (§4.3).

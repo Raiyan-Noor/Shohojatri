@@ -41,6 +41,8 @@ class LlmUsage(Base):
 
 class OtpPurpose(StrEnum):
     password_reset = "password_reset"
+    # Connecting a signed-in user's number to AppLink (core/subscribers.py).
+    sms_subscription = "sms_subscription"
 
 
 class OtpChallenge(Base):
@@ -65,8 +67,8 @@ class OtpChallenge(Base):
     purpose: Mapped[OtpPurpose] = mapped_column(SAEnum(OtpPurpose, native_enum=False, length=20))
     user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
     phone_hash: Mapped[str] = mapped_column(String(64))
-    # The SMS's AppLink requestId, so a delivery report can be traced; `demo:<code>` in demo
-    # mode, where nothing is sent and the screen shows the code instead.
+    # AppLink's OTP referenceNo when the code is AppLink's; the SMS's requestId when it is ours
+    # (`code_hash` set); `demo:<code>` in demo mode, where the screen shows the code instead.
     reference_no: Mapped[str | None] = mapped_column(String(64))
     # HMAC of (token, code) under the server's secret. NULL for a decoy, which no code opens.
     code_hash: Mapped[str | None] = mapped_column(String(64))

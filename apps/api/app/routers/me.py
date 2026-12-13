@@ -1,10 +1,16 @@
-from fastapi import APIRouter
+from fastapi import APIRouter, Request
 
-from app.core import districts, sms_consent
+from app.core import districts, rate_limit, sms_consent, subscribers
 from app.core.deps import CurrentUser, DbSession, UserPendingPasswordChange
 from app.core.errors import ApiError
 from app.models import ConsentSource, SmsChannel
-from app.schemas.users import SmsPreferencesRequest, UpdateMeRequest, UserOut
+from app.schemas.users import (
+    SmsConnectStarted,
+    SmsConnectVerifyRequest,
+    SmsPreferencesRequest,
+    UpdateMeRequest,
+    UserOut,
+)
 
 router = APIRouter(prefix="/me", tags=["me"])
 
@@ -46,4 +52,23 @@ def update_sms_preferences(
             db, user, SmsChannel.promotional, body.promotional, ConsentSource.settings
         )
     db.commit()
+    return UserOut.model_validate(user)
+
+
+@router.post("/sms-connection", operation_id="startSmsConnection")
+def start_sms_connection(request: Request, user: CurrentUser, db: DbSession) -> SmsConnectStarted:
+    """Texts AppLink's code to the user's own number, which subscribes it to ShohoBD.
+
+    How AppLink learns to reach this user for SMS and the ৳10 charge (core/subscribers.py).
+    The screen states the daily charge before this is called.
+    """
+    started = subscribers.connect(db, user, rate_limit.client_ip(request))
+    return SmsConnectStarted(token=started.token, expires_at=started.expires_at)
+
+
+@router.post("/sms-connection/verify", operation_id="verifySmsConnection")
+def verify_sms_connection(
+    body: SmsConnectVerifyRequest, request: Request, user: CurrentUser, db: DbSession
+) -> UserOut:
+    user = subscribers.confirm(db, user, rate_limit.client_ip(request), body.token, body.otp)
     return UserOut.model_validate(user)
