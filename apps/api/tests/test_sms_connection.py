@@ -22,7 +22,11 @@ from tests.conftest import MakeUser
 CONNECT = "/api/v1/me/sms-connection"
 VERIFY = "/api/v1/me/sms-connection/verify"
 PHONE = "+8801912345678"
-MASKED = "tel:9f3c1e5a7b2d4c6e8a0b"
+# The shape of a real ShohoBD id: base64 of "<sha256 hex>:banglalink", 104 characters.
+MASKED = (
+    "tel:ODllZjNiYTEzYTk4MWM0NzkyYzJlZjYwZTc5YmNhYmNiYTFiYTMxMDFkZDRlMjlh"
+    "YTA1YjI3NWRkNjNiNjRkNzpiYW5nbGFsaW5r"
+)
 CODE = "482913"
 SECRET = "webhook-secret-for-tests"
 
@@ -74,6 +78,12 @@ def error_code(response: Any) -> str:
 
 
 # --- connecting from Settings ---------------------------------------------------------------
+
+
+def test_the_column_holds_a_real_shaped_id() -> None:
+    # SQLite ignores VARCHAR lengths, so only this catches an id Postgres would refuse.
+    length = User.__table__.c.applink_subscriber_id.type.length
+    assert length is not None and length >= len(MASKED) + 50
 
 
 def test_connecting_keeps_applinks_id_and_never_shows_it(

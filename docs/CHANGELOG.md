@@ -19,6 +19,10 @@
 - Tests: an autouse guard in `conftest.py` fails any test that would reach AppLink (one did,
   with fake credentials, while this was being built). The code field says "Code from the SMS":
   AppLink's codes are 5 digits.
+- Fix, same day: a real id is 104 characters (`tel:` + base64 of "<sha256 hex>:banglalink") and
+  the column held 100, so the first live connect failed on Postgres (SQLite, in the tests, never
+  checks lengths). Widened to 255 (migration `c4d81f6a2e93`); test ids now have the real shape,
+  and a test checks the column's size.
 
 ## Password-reset codes are ours, sent by plain SMS (2026-12-13)
 

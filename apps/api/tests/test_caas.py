@@ -32,7 +32,11 @@ SECRET = "hook-secret"
 PHONE = "+8801912345678"
 SUBSCRIBER = "tel:8801912345678"
 # What AppLink knows the parent by on ShohoBD, a masked-number application (core/subscribers.py).
-MASKED = "tel:9f3c1e5a7b2d4c6e8a0b"
+# The shape of a real ShohoBD id: base64 of "<sha256 hex>:banglalink", 104 characters.
+MASKED = (
+    "tel:ODllZjNiYTEzYTk4MWM0NzkyYzJlZjYwZTc5YmNhYmNiYTFiYTMxMDFkZDRlMjlh"
+    "YTA1YjI3NWRkNjNiNjRkNzpiYW5nbGFsaW5r"
+)
 CORRELATOR = "8801442233146169943053700500040"
 TIPS = Product(key="tips", name_bn="টিপস", name_en="Tips", amount=Decimal("5.00"))
 

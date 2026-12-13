@@ -70,7 +70,7 @@ class User(Base):
     # Who this user is to AppLink: the address `/otp/verify` answered with, opaque on ShohoBD
     # (a masked-number application). SMS and CaaS reach a subscriber only through it; NULL
     # means not connected (core/subscribers.py). Never shown, never logged.
-    applink_subscriber_id: Mapped[str | None] = mapped_column(String(100), unique=True)
+    applink_subscriber_id: Mapped[str | None] = mapped_column(String(255), unique=True)
 
     @property
     def sms_connected(self) -> bool:

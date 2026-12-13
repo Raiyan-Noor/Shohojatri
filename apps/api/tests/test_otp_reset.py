@@ -36,7 +36,11 @@ CODE = "123456"
 NEW_PASSWORD = "brandnew9"
 
 
-MASKED = "tel:9f3c1e5a7b2d4c6e8a0b"
+# The shape of a real ShohoBD id: base64 of "<sha256 hex>:banglalink", 104 characters.
+MASKED = (
+    "tel:ODllZjNiYTEzYTk4MWM0NzkyYzJlZjYwZTc5YmNhYmNiYTFiYTMxMDFkZDRlMjlh"
+    "YTA1YjI3NWRkNjNiNjRkNzpiYW5nbGFsaW5r"
+)
 
 
 @dataclass
