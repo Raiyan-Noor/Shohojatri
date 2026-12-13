@@ -99,7 +99,7 @@ counts, nothing is ever retried, the number is stored only as a hash.
    for Banglalink. Only if a debit answers `P1003` does the parent enter an OTP, through the
    existing `POST /payments/{id}/verify`. Either way the booking confirms when the charging
    notification makes the charge `charged`. So the consent screen (§8) is the parent's only
-   confirmation, and it names Banglalink's total: **৳13.90** with VAT and tax for the ৳10 (the
+   confirmation (enough, by the product owner's decision, OPEN_QUESTIONS #39), and it names Banglalink's total: **৳13.90** with VAT and tax for the ৳10 (the
    operator's SMS, 2026-12-13; it moves with the tax rate). Credits and the fee left to pay
    the doctor stay in ৳10.
 3. **Otherwise the charge is waived** (§4.3).

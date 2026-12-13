@@ -333,6 +333,6 @@ code), and Banglalink took ৳13.90 with VAT and tax. Every charged booking goes
 number (COMPANION_SPEC §3.1.1), so in practice there is never an OTP: the consent screen's "Agree
 and pay ৳13.90" is the parent's only confirmation. ৳13.90 is written into the copy, not read
 from AppLink, so a tax change needs a copy change.
-**Default:** keep the single in-app confirmation, which names the total, the credit and the
-cancellation rules. Ask AppLink whether a debit can be made to require an OTP, and whether the
-tax-inclusive amount can be queried, before a wider pilot. · Product owner, AppLink
+**Answered 2026-12-13 (product owner):** the in-app "Agree and pay ৳13.90" is enough; no OTP is
+needed. Still open: whether AppLink can report the tax-inclusive amount, so the copy need not
+change with the tax. · AppLink
