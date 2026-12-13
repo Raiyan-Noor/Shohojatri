@@ -76,7 +76,8 @@ class SmsSend:
 @dataclass(frozen=True)
 class CaasDebit:
     # The `referenceNo` that `caas_verify` needs. A capability: it never leaves the server.
-    request_correlator: str
+    # None when AppLink charged without an OTP (S1000 with no correlator, see caas_debit).
+    request_correlator: str | None
     # AppLink's own transaction id, for support.
     internal_trx_id: str
 
@@ -227,8 +228,12 @@ def send_sms(subscriber_id: str, message: str) -> SmsSend:
 
 
 def caas_debit(external_trx_id: str, subscriber_id: str, amount: str) -> CaasDebit:
-    """Step one of a mobile-account charge. **Despite its name this charges nothing**: AppLink
-    reserves the amount and texts the subscriber an OTP, answering P1003.
+    """Step one of a mobile-account charge. Usually **this charges nothing**: AppLink reserves
+    the amount and texts the subscriber an OTP, answering P1003 with a requestCorrelator.
+
+    But a number already subscribed to our application is charged at once, with no OTP:
+    AppLink answers S1000 without a correlator (seen live on ShohoBD, 2026-12-13). The charge is
+    then submitted, and settled like any other by the charging notification.
 
     `external_trx_id` must already be saved by the caller, so a timeout here can be reconciled
     from the charging notification instead of tempting anyone to start a second charge.
@@ -236,7 +241,6 @@ def caas_debit(external_trx_id: str, subscriber_id: str, amount: str) -> CaasDeb
     parsed = _post(
         "/caas/direct/debit",
         "caas/direct/debit",
-        # S1000 is in this endpoint's published list too; it means the same: pending.
         accept=frozenset({status.PENDING, status.SUCCESS}),
         externalTrxId=external_trx_id,
         amount=amount,
@@ -249,6 +253,11 @@ def caas_debit(external_trx_id: str, subscriber_id: str, amount: str) -> CaasDeb
         raise AppLinkError("caas/direct/debit: echoed a different externalTrxId")
     correlator = parsed.get("requestCorrelator")
     if correlator is None or not str(correlator).strip():
+        if parsed.get("statusCode") == status.SUCCESS:
+            return CaasDebit(
+                request_correlator=None,
+                internal_trx_id=str(parsed.get("internalTrxId") or ""),
+            )
         raise AppLinkError("caas/direct/debit: pending without a requestCorrelator")
     return CaasDebit(
         request_correlator=str(correlator),

@@ -93,9 +93,15 @@ counts, nothing is ever retried, the number is stored only as a hash.
 2. **Otherwise the CaaS charge.** It goes to the parent's AppLink id (COMPANION_SPEC §3.1.1), so
    a parent not yet connected is shown the connect step on the consent screen, and the booking
    API refuses with `409 sms_not_connected` before any slot is held. `POST /counselling/bookings`
-   creates the `held` booking *and* starts the debit; the parent enters the OTP through the existing
-   `POST /payments/{id}/verify`. The booking confirms when the charging notification makes the
-   charge `charged`.
+   creates the `held` booking *and* starts the debit. Because a connected number is subscribed to
+   ShohoBD, AppLink charges it **at once, with no OTP** (debit answers `S1000` without a
+   `requestCorrelator`, seen live 2026-12-13): the charge is `submitted` and the booking page waits
+   for Banglalink. Only if a debit answers `P1003` does the parent enter an OTP, through the
+   existing `POST /payments/{id}/verify`. Either way the booking confirms when the charging
+   notification makes the charge `charged`. So the consent screen (§8) is the parent's only
+   confirmation, and it names Banglalink's total: **৳13.90** with VAT and tax for the ৳10 (the
+   operator's SMS, 2026-12-13; it moves with the tax rate). Credits and the fee left to pay
+   the doctor stay in ৳10.
 3. **Otherwise the charge is waived** (§4.3).
 
 ### 4.3 When the charge is waived
@@ -234,12 +240,13 @@ into `completed` (the call did happen) or `no_show_parent` into `interrupted` (t
 trouble), with the credit following §5. Nothing the parent reports changes the outcome on its
 own. A credit the parent has already used for another booking stays with that booking.
 
-## 8. Consent (shown before the OTP)
+## 8. Consent (shown before the charge)
 
 In plain Bangla/English: who the doctor is (name, registration number); that the call is
 **not recorded** and nothing but join and leave times is kept; that audio and video travel
 through LiveKit's servers (region named only when calls are pinned to it) encrypted in transit (#36); that camera is optional;
-that this is not an emergency service (999); the ৳10, the credit and cancellation rules, and the
+that this is not an emergency service (999); the ৳10 and Banglalink's ৳13.90 total with VAT and
+tax (§4.2), the credit and cancellation rules, and the
 fee left to pay the doctor. Stored as `consent_at` on the booking.
 
 ## 9. After the session

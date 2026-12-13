@@ -326,3 +326,13 @@ admin Counselling page (panel, monthly statement, charges).
 **Default:** they are built from the existing primitives and tokens. Ask Claude Design for them
 before B14 rather than inventing a look then; B14 must keep their routes and API as they are. ·
 B14
+
+### 39. The ৳10 charge has no OTP for a subscribed number, and costs ৳13.90
+Seen live 2026-12-13: AppLink charged a number subscribed to ShohoBD at once (debit `S1000`, no
+code), and Banglalink took ৳13.90 with VAT and tax. Every charged booking goes to a subscribed
+number (COMPANION_SPEC §3.1.1), so in practice there is never an OTP: the consent screen's "Agree
+and pay ৳13.90" is the parent's only confirmation. ৳13.90 is written into the copy, not read
+from AppLink, so a tax change needs a copy change.
+**Default:** keep the single in-app confirmation, which names the total, the credit and the
+cancellation rules. Ask AppLink whether a debit can be made to require an OTP, and whether the
+tax-inclusive amount can be queried, before a wider pilot. · Product owner, AppLink

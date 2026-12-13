@@ -190,8 +190,15 @@ def start(db: Session, user: User, product_key: str, confirmed_amount: str) -> C
         logger.warning("CaaS debit %s left unknown", charge.external_trx_id)
         return charge
 
-    charge.request_correlator = debit.request_correlator
     charge.internal_trx_id = debit.internal_trx_id or None
+    if debit.request_correlator is None:
+        # A subscriber of ours is charged at once: no OTP, the notification settles it.
+        charge.status_code = "S1000"
+        charge.state = CaasChargeState.submitted
+        db.commit()
+        logger.info("CaaS debit %s: charged without an OTP", charge.external_trx_id)
+        return charge
+    charge.request_correlator = debit.request_correlator
     charge.status_code = "P1003"
     charge.state = CaasChargeState.otp_sent
     db.commit()

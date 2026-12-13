@@ -1,5 +1,16 @@
 # Changelog
 
+## The ৳10 charge without an OTP, and its real total (2026-12-13)
+
+- Live, the first ৳10 booking charge to a connected number was taken at once: `/caas/direct/debit`
+  answered `S1000` with no `requestCorrelator` and sent no code, because the number is subscribed
+  to ShohoBD. We had treated that as a broken answer (charge `unknown`) and showed a code box with
+  no code coming; the charging notification still settled it and the booking confirmed.
+- Now that answer makes the charge `submitted`, and the booking screen asks for a code only when
+  the charge is `otp_sent`; otherwise it goes to the booking, which waits for Banglalink.
+- Banglalink took ৳13.90 (VAT and tax on the ৳10). The consent text, pay button, OTP text and the
+  Settings connect card now say so (COUNSELLING_SPEC §4.2, §8). Credits stay ৳10.
+
 ## Reaching parents through AppLink's masked ids (2026-12-13)
 
 - ShohoBD is a masked-number AppLink app: SMS, CaaS and lookups accept only the opaque

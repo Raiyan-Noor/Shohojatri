@@ -21,7 +21,8 @@ class CaasChargeState(StrEnum):
     initiated = "initiated"
     # Debit answered P1003: the parent has an OTP and nothing is charged.
     otp_sent = "otp_sent"
-    # Verify answered S1000: the charge is submitted, waiting for the charging notification.
+    # Verify answered S1000 (or the debit did, for a subscriber charged without an OTP): the
+    # charge is submitted, waiting for the charging notification.
     submitted = "submitted"
     # A call timed out after the row was saved. Settled by the notification, never by a retry.
     unknown = "unknown"

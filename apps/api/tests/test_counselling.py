@@ -529,10 +529,12 @@ def test_a_free_counsellor_is_waived_and_keeps_the_credit(
 @dataclass
 class FakeCaas:
     debits: list[str] = field(default_factory=list)
+    charge_at_once: bool = False
 
     def caas_debit(self, external_trx_id: str, subscriber_id: str, amount: str) -> Any:
         self.debits.append(amount)
-        return applink.CaasDebit(request_correlator=CORRELATOR, internal_trx_id="INT1")
+        correlator = None if self.charge_at_once else CORRELATOR
+        return applink.CaasDebit(request_correlator=correlator, internal_trx_id="INT1")
 
     def caas_verify(self, correlator: str, otp: str, subscriber_id: str) -> None:
         return None
@@ -605,6 +607,24 @@ def test_a_paid_booking_confirms_when_the_charge_settles(
     booking = as_parent.get(f"{BOOKINGS}/{created['booking']['id']}").json()
     assert booking["state"] == "confirmed" and booking["credit_state"] == "held"
     assert booking["fee"] == {"fee_bdt": 500, "paid_at_booking": 10, "left_to_pay": 490}
+
+
+def test_a_booking_charged_without_an_otp_waits_for_the_notification(
+    counsellor: User,
+    child: Child,
+    as_parent: TestClient,
+    caas_on: FakeCaas,
+    client: TestClient,
+    db: Session,
+) -> None:
+    # A subscriber of ours is charged at once (seen live): no code step, same settling.
+    caas_on.charge_at_once = True
+    created = book(as_parent, counsellor.id, child.id, amount="10.00").json()
+    assert created["charge"]["state"] == "submitted"
+    assert booking_row(db, created["booking"]["id"]).state is BookingState.held
+
+    notify_charged(client, db, created["charge"]["id"])
+    assert booking_row(db, created["booking"]["id"]).state is BookingState.confirmed
 
 
 def test_the_booking_charge_cannot_be_bought_on_its_own(

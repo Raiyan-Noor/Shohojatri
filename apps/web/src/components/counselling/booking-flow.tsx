@@ -94,7 +94,9 @@ function Flow({ counsellor }: { counsellor: CounsellorCard }) {
       },
       {
         onSuccess: (created) => {
-          if (created.charge) {
+          // A number subscribed to our SMS service is charged at once, with no code to type:
+          // then the booking page waits for Banglalink's confirmation instead.
+          if (created.charge?.state === "otp_sent") {
             setCharge({ chargeId: created.charge.id, bookingId: created.booking.id });
             setStep("pay");
           } else {

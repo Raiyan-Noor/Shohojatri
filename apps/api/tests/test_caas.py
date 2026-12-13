@@ -110,6 +110,16 @@ def test_debit_refuses_an_echo_of_someone_elses_transaction(
         applink.caas_debit("MINE", SUBSCRIBER, "5.00")
 
 
+def test_debit_answered_s1000_without_a_correlator_charged_without_an_otp(
+    configured: None, wire: Callable[[dict[str, Any]], list[httpx.Request]]
+) -> None:
+    # As seen live: a number subscribed to the application is charged at once.
+    wire({"statusCode": "S1000", "externalTrxId": "MINE", "internalTrxId": "INT9"})
+    debit = applink.caas_debit("MINE", SUBSCRIBER, "5.00")
+    assert debit.request_correlator is None
+    assert debit.internal_trx_id == "INT9"
+
+
 def test_debit_without_a_correlator_is_unusable(
     configured: None, wire: Callable[[dict[str, Any]], list[httpx.Request]]
 ) -> None:
@@ -175,12 +185,14 @@ class FakeCaas:
     verifies: list[tuple[str, str, str]] = field(default_factory=list)
     debit_error: Exception | None = None
     verify_errors: list[Exception] = field(default_factory=list)
+    charge_at_once: bool = False
 
     def caas_debit(self, external_trx_id: str, subscriber_id: str, amount: str) -> Any:
         self.debits.append((external_trx_id, subscriber_id, amount))
         if self.debit_error is not None:
             raise self.debit_error
-        return applink.CaasDebit(request_correlator=CORRELATOR, internal_trx_id="INT1")
+        correlator = None if self.charge_at_once else CORRELATOR
+        return applink.CaasDebit(request_correlator=correlator, internal_trx_id="INT1")
 
     def caas_verify(self, correlator: str, otp: str, subscriber_id: str) -> None:
         self.verifies.append((correlator, otp, subscriber_id))
@@ -318,6 +330,22 @@ def test_a_debit_timeout_is_unknown_and_settled_by_the_notification(
     charge = start(as_parent).json()
     assert charge["state"] == "unknown"
     assert len(fake.debits) == 1
+
+    notify(as_parent, charge_row(db, charge["id"]).external_trx_id)
+
+    assert charge_row(db, charge["id"]).state is CaasChargeState.charged
+
+
+def test_a_charge_without_an_otp_is_submitted_and_settled_by_the_notification(
+    fake: FakeCaas, as_parent: TestClient, db: Session
+) -> None:
+    fake.charge_at_once = True
+    charge = start(as_parent).json()
+    assert charge["state"] == "submitted"
+    # There is no code to send: verifying is refused rather than reaching AppLink.
+    verify = as_parent.post(f"/api/v1/payments/{charge['id']}/verify", json={"otp": "123456"})
+    assert verify.status_code == 409
+    assert fake.verifies == []
 
     notify(as_parent, charge_row(db, charge["id"]).external_trx_id)
 

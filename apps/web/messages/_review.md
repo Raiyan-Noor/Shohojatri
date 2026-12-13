@@ -194,3 +194,7 @@ it has been read by one yet.
   `errors.sms_already_subscribed` — connecting a number to Shohojatri's SMS service, which
   Banglalink bills at ১.৩৯ টাকা a day. The charge must read plainly, and "যুক্ত করুন" for
   "connect" should be checked.
+- // TODO(bn-review) `counselling.book.priceCharge`, `payAndBook`, `otpBody`,
+  `settings.messages.connect.body` — the ৳১০ booking charge now names Banglalink's total with
+  VAT and tax, ৳১৩.৯০ (seen on the operator's SMS, 2026-12-13). Check "ভ্যাট ও করসহ" reads
+  naturally.
