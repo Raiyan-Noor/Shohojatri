@@ -229,6 +229,23 @@ class SessionBriefOut(BaseModel):
     characteristics: list[BriefSection]
     goals: list[BriefGoal]
     screening: BriefScreening | None
+    # Whether Shohojatri AI can be asked about this brief (§6.1): false without an OpenAI key.
+    ai_available: bool = False
+
+
+class BriefChatTurn(BaseModel):
+    role: Literal["user", "assistant"]
+    content: Annotated[str, StringConstraints(max_length=6000)]
+
+
+class BriefChatRequest(BaseModel):
+    """One question about the brief (§6.1). The conversation so far comes from the browser:
+    nothing of it is stored on the server."""
+
+    message: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=1000)]
+    # The app's current language: the reply is written in it.
+    locale: Locale
+    history: Annotated[list[BriefChatTurn], Field(max_length=12)] = []
 
 
 # --- the counsellor's own settings (§2) -------------------------------------------------------

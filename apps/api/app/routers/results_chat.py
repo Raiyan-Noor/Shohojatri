@@ -86,18 +86,18 @@ def ask_results_chat(
         try:
             for text in deltas:
                 parts.append(text)
-                yield _event("delta", {"text": text})
+                yield sse_event("delta", {"text": text})
         except llm.LLMError:
-            yield _event("error", {"message_key": "errors.ai_unavailable"})
+            yield sse_event("error", {"message_key": "errors.ai_unavailable"})
             return
         reply = "".join(parts).strip()
         if not reply:
-            yield _event("error", {"message_key": "errors.ai_unavailable"})
+            yield sse_event("error", {"message_key": "errors.ai_unavailable"})
             return
         # Saved only once the reply is complete, so history never holds half an answer or a
         # question without one.
         message_id = _save_turn(db, screening, user.id, body.message, reply, prompt)
-        yield _event("done", {"message_id": message_id})
+        yield sse_event("done", {"message_id": message_id})
 
     return StreamingResponse(events(), media_type="text/event-stream", headers=SSE_HEADERS)
 
@@ -134,7 +134,8 @@ def _save_turn(
     return answer.id
 
 
-def _event(name: str, data: dict[str, object]) -> str:
+def sse_event(name: str, data: dict[str, object]) -> str:
+    """One server-sent event; shared by every streamed chat."""
     return f"event: {name}\ndata: {json.dumps(data, ensure_ascii=False)}\n\n"
 
 

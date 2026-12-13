@@ -82,7 +82,8 @@ export function AppShell({ wide = false, children }: { wide?: boolean; children:
     <div className="flex min-h-dvh flex-col">
       {/* Reports print without the app chrome. */}
       <header className="border-b border-border-1 bg-white print:hidden">
-        <div className="mx-auto flex min-h-14 w-full max-w-(--content-max) items-center gap-1 px-4 py-1.5 sm:gap-2 md:px-8">
+        {/* `relative`: the notification panel hangs from this row on phones. */}
+        <div className="relative mx-auto flex min-h-14 w-full max-w-(--content-max) items-center gap-1 px-4 py-1.5 sm:gap-2 md:px-8">
           <Link href={me ? homePathFor(me) : "/"} className="mr-auto rounded-sm">
             <Image
               src={wordmark.src}

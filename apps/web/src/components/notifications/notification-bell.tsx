@@ -28,6 +28,7 @@ import { CHILDREN_KEY } from "@/lib/children/queries";
 import { cx } from "@/lib/cx";
 import { useRouter } from "@/lib/i18n/navigation";
 import { type AppNotification, useMarkRead, useNotifications } from "@/lib/notifications/queries";
+import { resultPath, retakePath } from "@/lib/screening/results";
 
 const ICONS: Record<AppNotification["kind"], LucideIcon> = {
   access_request_received: UserPlus,
@@ -80,7 +81,10 @@ export function NotificationBell() {
   const items = notifications.data?.items ?? [];
 
   return (
-    <div ref={root} className="relative">
+    // Positioned from the header on phones, where the bell sits far from the right edge and a
+    // panel hung from it would run off the left of the screen; from the bell itself on wider
+    // screens.
+    <div ref={root} className="sm:relative">
       <button
         type="button"
         aria-expanded={open}
@@ -102,7 +106,7 @@ export function NotificationBell() {
       {open && (
         <div
           id={panelId}
-          className="absolute top-full right-0 z-20 mt-1 flex w-[min(360px,calc(100vw-32px))] flex-col rounded-lg border border-border-1 bg-white shadow-lg"
+          className="absolute inset-x-3 top-full z-20 mt-1 flex flex-col rounded-lg border border-border-1 bg-white shadow-lg sm:inset-x-auto sm:right-0 sm:w-[min(360px,calc(100vw-32px))]"
         >
           <div className="flex items-center gap-2 border-b border-border-1 px-4 py-2.5">
             <h2 className="m-0 flex-1 font-display text-[17px] font-bold text-text-1">
@@ -170,20 +174,28 @@ function NotificationItem({ item, onDone }: { item: AppNotification; onDone: () 
       : "",
     minutes: payload.minutes ?? 0,
     by: payload.by ?? "",
+    // Screening review (SCREENING_SPEC §8). The queue notice carries only the age.
+    doctor_name: payload.doctor_name ?? "",
+    child_name: payload.child_name ?? "",
+    age_months: payload.age_months ?? 0,
   });
   const target = payload.booking_id
     ? `/counselling/bookings/${payload.booking_id}`
     : item.kind === "counselling_credit_returned"
       ? "/counselling"
-      : !payload.child_id
-        ? me && homePathFor(me)
-        : item.kind === "access_request_received"
-          ? `/children/${payload.child_id}/care-team`
-          : item.kind === "log_added"
-            ? `/children/${payload.child_id}/timeline#log-${payload.log_id}`
-            : item.kind === "log_digest"
-              ? `/children/${payload.child_id}/timeline`
-              : me && homePathFor(me);
+      : item.kind === "screening_approved" && payload.screening_id
+        ? resultPath(payload.screening_id)
+        : item.kind === "screening_retake_requested" && payload.screening_id
+          ? retakePath(payload.screening_id)
+          : !payload.child_id
+            ? me && homePathFor(me)
+            : item.kind === "access_request_received"
+              ? `/children/${payload.child_id}/care-team`
+              : item.kind === "log_added"
+                ? `/children/${payload.child_id}/timeline#log-${payload.log_id}`
+                : item.kind === "log_digest"
+                  ? `/children/${payload.child_id}/timeline`
+                  : me && homePathFor(me);
 
   return (
     <li className="border-b border-border-1 last:border-b-0">

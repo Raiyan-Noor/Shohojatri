@@ -1926,6 +1926,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/counselling/bookings/{booking_id}/brief/chat": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Ask Session Brief
+         * @description Shohojatri AI over the shared brief (§6.1): the counsellor's own reach and no more, and
+         *     nothing kept. Streams like the results chat: `delta` events, then `done` or `error`.
+         */
+        post: operations["askSessionBrief"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/counselling/bookings/{booking_id}/note": {
         parameters: {
             query?: never;
@@ -2488,6 +2509,31 @@ export interface components {
             cancel_free_hours: number;
             /** Call Region */
             call_region: string | null;
+        };
+        /**
+         * BriefChatRequest
+         * @description One question about the brief (§6.1). The conversation so far comes from the browser:
+         *     nothing of it is stored on the server.
+         */
+        BriefChatRequest: {
+            /** Message */
+            message: string;
+            locale: components["schemas"]["Locale"];
+            /**
+             * History
+             * @default []
+             */
+            history?: components["schemas"]["BriefChatTurn"][];
+        };
+        /** BriefChatTurn */
+        BriefChatTurn: {
+            /**
+             * Role
+             * @enum {string}
+             */
+            role: "user" | "assistant";
+            /** Content */
+            content: string;
         };
         /** BriefChild */
         BriefChild: {
@@ -3921,6 +3967,14 @@ export interface components {
             by?: string | null;
             /** Minutes */
             minutes?: number | null;
+            /** Screening Id */
+            screening_id?: number | null;
+            /** Review Id */
+            review_id?: number | null;
+            /** Doctor Name */
+            doctor_name?: string | null;
+            /** Age Months */
+            age_months?: number | null;
         };
         /** OkResponse */
         OkResponse: {
@@ -4783,6 +4837,11 @@ export interface components {
             /** Goals */
             goals: components["schemas"]["BriefGoal"][];
             screening: components["schemas"]["BriefScreening"] | null;
+            /**
+             * Ai Available
+             * @default false
+             */
+            ai_available?: boolean;
         };
         /** SetCounsellorRequest */
         SetCounsellorRequest: {
@@ -8978,6 +9037,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SessionBriefOut"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    askSessionBrief: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                booking_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BriefChatRequest"];
+            };
+        };
+        responses: {
+            /** @description The streamed reply */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/event-stream": unknown;
                 };
             };
             /** @description Error */

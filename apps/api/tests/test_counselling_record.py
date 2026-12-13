@@ -6,16 +6,19 @@ from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.ai.snapshot import build_child_snapshot
+from app.core.config import get_settings
 from app.core.permissions import resolve_access
 from app.models import (
     AccessGrant,
     AuditLog,
     Characteristics,
+    ChatMessage,
     Child,
+    Conversation,
     GrantScope,
     Notification,
     NotificationKind,
@@ -32,8 +35,9 @@ from tests.counselling_flow import (
     make_counsellor,
     starting_in,
 )
+from tests.test_results_chat import FakeLLM, events, fake_llm
 
-__all__ = ["livekit"]
+__all__ = ["fake_llm", "livekit"]
 
 NOTE = "রাফির ঘুমের রুটিন নিয়ে কথা হলো। রাতে স্ক্রিন বন্ধ রাখার পরামর্শ দিয়েছি।"
 
@@ -170,6 +174,93 @@ def test_a_counsellor_has_no_grant_and_no_child_access(
     # Never in the care team either.
     grants = as_parent.get(f"/api/v1/children/{child.id}/grants").json()
     assert grants == []
+
+
+# --- Shohojatri AI over the brief (§6.1) ------------------------------------------------------
+
+
+def chat_url(booking: dict[str, Any]) -> str:
+    return f"{brief_url(booking)}/chat"
+
+
+ASK = {"message": "What calms him?", "locale": "en"}
+
+
+def test_the_ai_sees_the_shared_brief_and_nothing_is_kept(
+    counsellor: User,
+    child: Child,
+    as_parent: TestClient,
+    as_counsellor: TestClient,
+    db: Session,
+    fake_llm: FakeLLM,
+) -> None:
+    booking = booked(
+        as_parent, counsellor.id, child.id, share_brief=True, reason="ঘুমের সমস্যা নিয়ে কথা বলতে চাই"
+    )
+    history = [
+        {"role": "user", "content": "Summarise Rafi"},
+        {"role": "assistant", "content": "Rafi enjoys water play."},
+    ]
+    response = as_counsellor.post(chat_url(booking), json={**ASK, "history": history})
+    parsed = events(response)
+    assert [name for name, _ in parsed][-1] == "done"
+    assert "".join(d["text"] for n, d in parsed if n == "delta") == "".join(fake_llm.reply)
+
+    call = fake_llm.calls[0]
+    assert call["prompt"].name == "counsellor_brief"
+    assert "পানি নিয়ে খেলা" in call["context"]  # the parent's answers
+    assert "ঘুমের সমস্যা" in call["context"]  # the reason for booking
+    assert [(t.role, t.content) for t in call["turns"]] == [
+        ("user", "Summarise Rafi"),
+        ("assistant", "Rafi enjoys water play."),
+        ("user", "What calms him?"),
+    ]
+    # Audited as its own kind, so the parent can tell the AI was asked.
+    rows = db.scalars(select(AuditLog).where(AuditLog.actor_id == counsellor.id)).all()
+    assert ("use", f"session_brief_ai:{booking['id']}") in {(r.action, r.resource) for r in rows}
+    # Nothing of the conversation is stored.
+    assert db.scalar(select(func.count()).select_from(Conversation)) == 0
+    assert db.scalar(select(func.count()).select_from(ChatMessage)) == 0
+
+
+def test_the_ai_closes_with_the_brief(
+    counsellor: User,
+    child: Child,
+    as_parent: TestClient,
+    as_counsellor: TestClient,
+    db: Session,
+    make_user: MakeUser,
+    client_for: ClientFor,
+    fake_llm: FakeLLM,
+) -> None:
+    unshared = booked(as_parent, counsellor.id, child.id)
+    assert as_counsellor.post(chat_url(unshared), json=ASK).status_code == 404
+    as_parent.post(f"{BOOKINGS}/{unshared['id']}/cancel")  # one free booking at a time (§3.1)
+
+    booking = booked(as_parent, counsellor.id, child.id, share_brief=True)
+    make_counsellor(db, make_user, "counsellor2@test.bd")
+    for client in (as_parent, client_for("counsellor2@test.bd")):
+        assert client.post(chat_url(booking), json=ASK).status_code == 404
+    starting_in(db, booking["id"], timedelta(hours=-25))
+    assert as_counsellor.post(chat_url(booking), json=ASK).status_code == 404
+    assert fake_llm.calls == []
+
+
+def test_the_brief_says_whether_ai_is_on(
+    counsellor: User,
+    child: Child,
+    as_parent: TestClient,
+    as_counsellor: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    booking = booked(as_parent, counsellor.id, child.id, share_brief=True)
+    monkeypatch.setattr(get_settings(), "openai_api_key", "")
+    assert as_counsellor.get(brief_url(booking)).json()["ai_available"] is False
+    response = as_counsellor.post(chat_url(booking), json=ASK)
+    assert response.status_code == 503
+    assert response.json()["error"]["code"] == "ai_not_configured"
+    monkeypatch.setattr(get_settings(), "openai_api_key", "sk-test")
+    assert as_counsellor.get(brief_url(booking)).json()["ai_available"] is True
 
 
 # --- the note (§9) ----------------------------------------------------------------------------

@@ -121,8 +121,11 @@ def build_brief(db: Session, booking: CounsellingBooking) -> dict[str, Any]:
     }
 
 
-def read_brief(db: Session, view: BookingView, now: datetime) -> dict[str, Any]:
-    """The counsellor's read. Audited and committed before anything is returned (CLAUDE.md §9)."""
+def read_brief(
+    db: Session, view: BookingView, now: datetime, *, via_ai: bool = False
+) -> dict[str, Any]:
+    """The counsellor's read, directly or through Shohojatri AI (§6.1), which reaches exactly
+    what this does. Audited and committed before anything is returned (CLAUDE.md §9)."""
     booking = view.booking
     if view.side is not CallSide.counsellor:
         raise ApiError(404, "not_found")
@@ -134,7 +137,8 @@ def read_brief(db: Session, view: BookingView, now: datetime) -> dict[str, Any]:
     )
     if not readable:
         raise ApiError(404, "not_found")
-    audit.record(db, view.user.id, booking.child_id, "read", f"session_brief:{booking.id}")
+    action, kind = ("use", "session_brief_ai") if via_ai else ("read", "session_brief")
+    audit.record(db, view.user.id, booking.child_id, action, f"{kind}:{booking.id}")
     db.commit()
     return booking.brief_json or {}
 

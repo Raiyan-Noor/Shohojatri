@@ -569,6 +569,7 @@
       "other": "the record",
       "screening_review": "a screening review",
       "session_brief": "the session summary",
+      "session_brief_ai": "Shohojatri AI on the session summary",
       "counselling": "a counselling session",
       "session_note": "a session note",
       "booking_credit": "a ৳10 booking credit"
@@ -2434,9 +2435,7 @@
       "otpHold": "Your time is kept for 15 minutes while you pay."
     },
     "brief": {
-      "open": "Read {child}'s summary",
-      "title": "{child}: summary shared by the parent",
-      "snapshot": "Taken when the session was booked. Every time you open it, the parent can see that.",
+      "snapshot": "Taken when the session was booked. The parent can see when you've looked at it.",
       "child": "{child}, {age, number} months",
       "diagnosis": "Diagnosis:",
       "none": "Not filled in.",
@@ -2444,6 +2443,31 @@
       "strengths": "Strengths:",
       "profile": "From the parent's questionnaire",
       "goals": "Goals"
+    },
+    "panel": {
+      "title": "{child}: summary and Shohojatri AI",
+      "tabsLabel": "{child}'s summary and Shohojatri AI",
+      "tabs": {
+        "summary": "Summary",
+        "ai": "Shohojatri AI"
+      },
+      "notShared": "The parent didn't share a summary of {child}'s record for this session, so there is nothing for you or Shohojatri AI to read. You can ask the parent about {child} on the call.",
+      "ai": {
+        "banner": "Shohojatri AI reads only this summary, as it was when the session was booked. Nothing you ask is saved, and the parent can see that you used it. It doesn't diagnose or advise on medicines.",
+        "intro": "Ask me about {child}. I can help you prepare: a quick summary, strengths to build on, questions for the parent, ideas for home.",
+        "suggestions": {
+          "summary": "Summarise {child} in a few lines",
+          "strengths": "What are {child}'s strengths?",
+          "questions": "What should I ask the parent?",
+          "home": "Home ideas that fit {child}"
+        },
+        "placeholder": "Ask about {child}…",
+        "inputLabel": "Your question for Shohojatri AI",
+        "send": "Send",
+        "thinking": "Reading the summary…",
+        "retry": "Try again",
+        "unavailable": "Shohojatri AI isn't switched on right now. The summary is still here."
+      }
     },
     "note": {
       "title": "Your session note",
@@ -2542,6 +2566,7 @@
     "endedTitle": "Call ended",
     "endedCounsellor": "Please write a note for the parent while it's fresh.",
     "endedParent": "The doctor's note will appear on the session page when it's ready.",
-    "rejoin": "Cut off by mistake? You can join again until the call time is over."
+    "rejoin": "Cut off by mistake? You can join again until the call time is over.",
+    "sidePanel": "The child's summary and Shohojatri AI"
   }
 }

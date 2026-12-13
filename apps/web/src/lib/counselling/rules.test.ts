@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { chromeIntentUrl, inAppBrowser, isAndroid } from "../calls/browser.ts";
-import { bdDay, phaseOf, slotsByDay, sortBookings } from "./rules.ts";
+import { bdDay, briefReadable, phaseOf, slotsByDay, sortBookings } from "./rules.ts";
 
 const booking = (state: string, startsAt: string) => {
   const start = new Date(startsAt).getTime();
@@ -68,5 +68,27 @@ test("the Chrome intent keeps the page and its query", () => {
   assert.equal(
     chromeIntentUrl("https://shohojatri.app/bn/counselling/bookings/7/call?x=1"),
     "intent://shohojatri.app/bn/counselling/bookings/7/call?x=1#Intent;scheme=https;package=com.android.chrome;end",
+  );
+});
+
+test("the brief is readable while the session goes ahead, until a day after it ends", () => {
+  const ends_at = "2026-12-07T12:20:00Z";
+  const shared = { state: "confirmed", ends_at, share_brief: true };
+  assert.equal(briefReadable(shared, new Date("2026-12-01T00:00:00Z")), true);
+  assert.equal(
+    briefReadable({ ...shared, state: "completed" }, new Date("2026-12-08T12:20:00Z")),
+    true,
+  );
+  assert.equal(
+    briefReadable({ ...shared, state: "completed" }, new Date("2026-12-08T12:20:01Z")),
+    false,
+  );
+  assert.equal(
+    briefReadable({ ...shared, share_brief: false }, new Date("2026-12-07T12:00:00Z")),
+    false,
+  );
+  assert.equal(
+    briefReadable({ ...shared, state: "cancelled_by_parent" }, new Date("2026-12-07T12:00:00Z")),
+    false,
   );
 });

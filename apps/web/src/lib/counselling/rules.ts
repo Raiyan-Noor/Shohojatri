@@ -30,6 +30,29 @@ export function phaseOf(booking: BookingTimes, now: Date): Phase {
   return "settling";
 }
 
+// A brief is readable for a session that is going ahead or has happened (COUNSELLING_SPEC §6).
+const BRIEF_STATES = [
+  "confirmed",
+  "completed",
+  "interrupted",
+  "no_show_parent",
+  "no_show_counsellor",
+];
+const BRIEF_AFTER_END_MS = 24 * 3_600_000;
+
+/** Whether the counsellor can read the shared brief, and ask Shohojatri AI about it, now. The
+ *  API decides; this only keeps the screen from offering what it would refuse. */
+export function briefReadable(
+  booking: { state: string; ends_at: string; share_brief: boolean },
+  now: Date,
+): boolean {
+  return (
+    booking.share_brief &&
+    BRIEF_STATES.includes(booking.state) &&
+    now.getTime() <= new Date(booking.ends_at).getTime() + BRIEF_AFTER_END_MS
+  );
+}
+
 /** Upcoming and joinable first (soonest first), then everything else (newest first). */
 export function sortBookings<T extends BookingTimes>(bookings: T[], now: Date): T[] {
   const live = (b: T) => ["paying", "upcoming", "joinable"].includes(phaseOf(b, now));

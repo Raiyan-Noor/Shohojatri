@@ -14,12 +14,11 @@ import {
   useFormatTime,
   useFormatWhen,
 } from "@/components/counselling/parts";
-import { SessionBrief } from "@/components/counselling/session-brief";
+import { CounsellorPanel } from "@/components/counselling/counsellor-panel";
 import { SessionNote } from "@/components/counselling/session-note";
 import { Button, buttonClasses } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { ConfirmSheet } from "@/components/ui/confirm-sheet";
-import { Sheet } from "@/components/ui/sheet";
 import { TextAreaField } from "@/components/ui/text-field";
 import { useErrorMessage } from "@/lib/api/error-message";
 import {
@@ -129,7 +128,7 @@ function Detail({ booking }: { booking: Booking }) {
         )}
       </Card>
 
-      {counsellor && booking.share_brief && <BriefButton booking={booking} now={now} />}
+      {counsellor && <CounsellorPanel booking={booking} now={now} />}
 
       {(outcome || phase === "settling" || phase === "joinable") && (
         <SessionNote booking={booking} now={now} />
@@ -258,30 +257,6 @@ function CancelButton({ booking }: { booking: Booking }) {
           onClose={() => setOpen(false)}
         />
       )}
-    </>
-  );
-}
-
-function BriefButton({ booking, now }: { booking: Booking; now: Date }) {
-  const t = useTranslations("counselling.brief");
-  const tCommon = useTranslations("common");
-  const [open, setOpen] = useState(false);
-  const closes = new Date(new Date(booking.ends_at).getTime() + 24 * 3_600_000);
-  if (now >= closes || !["confirmed", ...OUTCOMES].includes(booking.state)) return null;
-  return (
-    <>
-      <Button variant="secondary" icon={FileText} onClick={() => setOpen(true)}>
-        {t("open", { child: booking.child.name })}
-      </Button>
-      <Sheet
-        open={open}
-        size="wide"
-        title={t("title", { child: booking.child.name })}
-        closeLabel={tCommon("close")}
-        onClose={() => setOpen(false)}
-      >
-        {open && <SessionBrief bookingId={booking.id} />}
-      </Sheet>
     </>
   );
 }

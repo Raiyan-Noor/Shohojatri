@@ -272,7 +272,12 @@ def test_approve_refuses_an_incomplete_verdict(
 
 
 def test_approving_signs_and_notifies_the_parent(
-    submitted: int, as_doctor: TestClient, db: Session, child: Child, parent: User
+    submitted: int,
+    as_doctor: TestClient,
+    as_parent: TestClient,
+    db: Session,
+    child: Child,
+    parent: User,
 ) -> None:
     review_id = open_review_id(db, submitted)
     claim(as_doctor, review_id)
@@ -287,6 +292,12 @@ def test_approving_signs_and_notifies_the_parent(
     approval = next(n for n in notes if n.kind == NotificationKind.screening_approved)
     assert approval.payload_json["doctor_name"] == "Dr. Panel Reviewer"
     assert approval.payload_json["child_name"] == "Rafi"
+    # And through the API: the text needs every one of these, or the bell shows the raw key.
+    listed = as_parent.get("/api/v1/notifications").json()["items"]
+    payload = next(n["payload"] for n in listed if n["kind"] == "screening_approved")
+    assert payload["doctor_name"] == "Dr. Panel Reviewer"
+    assert payload["child_name"] == "Rafi"
+    assert payload["screening_id"] == submitted
 
 
 def test_a_signed_review_is_immutable(submitted: int, as_doctor: TestClient, db: Session) -> None:

@@ -1,5 +1,27 @@
 # Changelog
 
+## The doctor's session screen: the child's summary and Shohojatri AI (2026-12-11)
+
+- The session page and the call screen now show the counsellor the brief the parent shared
+  inline, in a panel with two tabs, **Summary** and **Shohojatri AI** (instead of a "Read the
+  summary" button and sheet). On the call screen it is a second column on a laptop and sits
+  under the call controls on a phone; it stays mounted as the call starts and ends.
+- **Shohojatri AI over the brief** (COUNSELLING_SPEC §6.1): `POST /counselling/bookings/{id}/
+  brief/chat`, streamed like the results chat. It reaches exactly what the counsellor can read:
+  the brief snapshot and the parent's reason, through the same `read_brief` check (shared, not
+  cancelled, until 24 h after the session). Nothing of the conversation is stored: the browser
+  holds it and sends the last 12 messages back. Each question is audited as
+  `use session_brief_ai:<id>`, shown in the parent's activity feed. Prompt
+  `counsellor_brief-1` + `safety-1`; no diagnosis, no medicine advice, no score (the data block
+  is in `test_no_score_leaks.py`).
+- Fixed: the notification panel ran off the left edge on phones (it hung from the bell, which
+  sits near the left there). It now spans the header row on phones.
+- Fixed: the three screening-review notifications showed their raw key
+  (`notifications.kinds.screening_approved`): `NotificationPayload` dropped `doctor_name`,
+  `age_months` and `screening_id`, and the bell never passed them to the text. Both fixed;
+  "signed" now opens the result and "asked again" the retake screen. The approval test now
+  reads the notification through the API, not the table.
+
 ## Counselling live on the Droplet (2026-12-11)
 
 - LiveKit Cloud configured on the Droplet and the `settle_sessions` cron installed; a real

@@ -163,6 +163,19 @@ structural rule as the panel reviewer (CLAUDE.md rule 5, SCREENING_SPEC §8). Th
 A counsellor opening a booking, joining its call, correcting its outcome or writing its note is
 audit-logged against the child too (`counselling:<id>`, `session_note:<id>`).
 
+### 6.1 The summary and Shohojatri AI on the counsellor's screens
+The session page and the call screen show the shared brief inline, in a panel with two tabs,
+**Summary** and **Shohojatri AI** (on the call screen: a second column on a laptop, under the
+controls on a phone). Without a shared brief the panel says so and offers nothing to read.
+
+Shohojatri AI answers the counsellor's questions **from the brief and the parent's reason for
+booking only** — the counsellor's own reach, through the same check as reading the brief, and
+closing with it. It follows `safety.md`: it never diagnoses, never advises on medicines, and
+there is no score for it to repeat. **Nothing of the conversation is stored**: the browser keeps
+it in memory and sends the last 12 messages with each question. Each question is audit-logged
+(`session_brief_ai:<id>`, action `use`) and shows in the parent's activity feed. Without an
+OpenAI key the summary still shows and the AI tab says it is off.
+
 A counsellor who should follow the child afterwards asks for access with the Child ID like any
 specialist (COMPANION_SPEC §3.1).
 
@@ -288,6 +301,7 @@ POST /counselling/bookings/{id}/report-problem {text}    either side, within 24 
 POST /counselling/bookings/{id}/correct {outcome}       counsellor, the two corrections (§7.4)
 GET  /counselling/counsellors/{id}/terms                parent; how a booking would be paid now
 GET  /counselling/bookings/{id}/brief                   counsellor, share_brief, window
+POST /counselling/bookings/{id}/brief/chat {message, locale, history}  counsellor, as /brief; SSE
 PUT  /counselling/bookings/{id}/note                    counsellor
 POST /counselling/bookings/{id}/note/add-to-timeline {visibility}   parent
 GET  /counselling/credits                               parent

@@ -33,6 +33,12 @@ class NotificationPayload(BaseModel):
     counsellor_name: str | None = None
     by: str | None = None
     minutes: int | None = None
+    # screening_* (SCREENING_SPEC §8): the screening, the signing or asking doctor, and for the
+    # reviewers' queue only the review and the child's age — never a name before a claim.
+    screening_id: int | None = None
+    review_id: int | None = None
+    doctor_name: str | None = None
+    age_months: int | None = None
 
 
 class NotificationOut(BaseModel):

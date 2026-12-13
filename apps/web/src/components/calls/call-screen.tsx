@@ -23,6 +23,7 @@ import { useNow, useTranslations } from "next-intl";
 import { useEffect, useState, useSyncExternalStore } from "react";
 
 import { QueryView } from "@/components/app/query-view";
+import { CounsellorPanel } from "@/components/counselling/counsellor-panel";
 import { EmergencyNote, useFormatWhen } from "@/components/counselling/parts";
 import { Button, buttonClasses } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -40,42 +41,64 @@ type Grant = { url: string; token: string };
 /** `/counselling/bookings/[id]/call` (§7): pre-join → the call → after. */
 export function CallScreen({ bookingId }: { bookingId: number }) {
   const booking = useBooking(bookingId);
-  return (
-    <div className="mx-auto flex w-full max-w-(--reading-max) flex-col gap-5">
-      <QueryView query={booking}>{(data) => <Call booking={data} />}</QueryView>
-    </div>
-  );
+  return <QueryView query={booking}>{(data) => <Call booking={data} />}</QueryView>;
 }
 
 function Call({ booking }: { booking: Booking }) {
   const t = useTranslations("calls");
   const now = useNow({ updateInterval: 15_000 });
-  // The page can be opened days early, so the day matters as much as the time.
-  const formatWhen = useFormatWhen();
   const [grant, setGrant] = useState<Grant | null>(null);
   const [ended, setEnded] = useState(false);
-  const phase = phaseOf(booking, now);
 
-  if (ended) return <AfterCall booking={booking} />;
-  if (grant) return <InCall booking={booking} grant={grant} onEnd={() => setEnded(true)} />;
-  if (phase !== "joinable") {
-    return (
-      <Card className="flex flex-col gap-3">
-        <p className="m-0">
-          {phase === "upcoming"
-            ? t("notYet", { when: formatWhen(booking.join_opens_at) })
-            : t("closed")}
-        </p>
-        <Link
-          href={`/counselling/bookings/${booking.id}`}
-          className={buttonClasses({ variant: "secondary" })}
-        >
-          {t("backToSession")}
-        </Link>
-      </Card>
-    );
+  const main = ended ? (
+    <AfterCall booking={booking} />
+  ) : grant ? (
+    <InCall booking={booking} grant={grant} onEnd={() => setEnded(true)} />
+  ) : phaseOf(booking, now) === "joinable" ? (
+    <PreJoin booking={booking} onJoined={setGrant} />
+  ) : (
+    <NotOpen booking={booking} now={now} />
+  );
+
+  if (booking.viewer !== "counsellor") {
+    return <div className="mx-auto flex w-full max-w-(--reading-max) flex-col gap-5">{main}</div>;
   }
-  return <PreJoin booking={booking} onJoined={setGrant} />;
+  // The doctor gets the child's summary and Shohojatri AI beside the call (§6.1): a second
+  // column on a laptop, under the controls on a phone. The panel stays mounted as the call
+  // starts and ends, so a conversation with the AI carries on through it.
+  return (
+    <div className="mx-auto grid w-full max-w-(--reading-max) gap-5 lg:max-w-none lg:grid-cols-[minmax(0,1fr)_400px] lg:items-start">
+      <div className="flex min-w-0 flex-col gap-5">{main}</div>
+      <aside
+        aria-label={t("sidePanel")}
+        className="lg:sticky lg:top-4 lg:max-h-[calc(100dvh-2rem)] lg:overflow-y-auto lg:overscroll-contain"
+      >
+        <CounsellorPanel booking={booking} now={now} />
+      </aside>
+    </div>
+  );
+}
+
+function NotOpen({ booking, now }: { booking: Booking; now: Date }) {
+  const t = useTranslations("calls");
+  // The page can be opened days early, so the day matters as much as the time.
+  const formatWhen = useFormatWhen();
+  const phase = phaseOf(booking, now);
+  return (
+    <Card className="flex flex-col gap-3">
+      <p className="m-0">
+        {phase === "upcoming"
+          ? t("notYet", { when: formatWhen(booking.join_opens_at) })
+          : t("closed")}
+      </p>
+      <Link
+        href={`/counselling/bookings/${booking.id}`}
+        className={buttonClasses({ variant: "secondary" })}
+      >
+        {t("backToSession")}
+      </Link>
+    </Card>
+  );
 }
 
 /** Who is on the other end, as this viewer would name them. */

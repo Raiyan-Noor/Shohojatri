@@ -5,13 +5,17 @@ of theirs; none of these routes uses `authorize()`, and the child-record routes 
 them (test_review_permissions.py's negative set).
 """
 
+from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
 from typing import Annotated
 
 from fastapi import APIRouter, Query, Request, status
+from fastapi.responses import StreamingResponse
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
+from app.ai import counsellor_brief as brief_ai
+from app.ai import llm
 from app.calls import client as calls
 from app.core import audit
 from app.core import call_outcomes as outcomes
@@ -38,6 +42,7 @@ from app.models import (
     User,
 )
 from app.models.base import utcnow
+from app.routers.results_chat import SSE_HEADERS, sse_event
 from app.schemas.counselling import (
     AddToTimelineRequest,
     AvailabilityBlock,
@@ -46,6 +51,7 @@ from app.schemas.counselling import (
     BookingOut,
     BookingPerson,
     BookingTerms,
+    BriefChatRequest,
     ChargeRef,
     CorrectRequest,
     CounsellorCard,
@@ -310,7 +316,51 @@ def correct_outcome(body: CorrectRequest, view: Own, db: DbSession) -> BookingOu
 
 @router.get("/counselling/bookings/{booking_id}/brief", operation_id="getSessionBrief")
 def get_brief(view: Own, db: DbSession) -> SessionBriefOut:
-    return SessionBriefOut.model_validate(record.read_brief(db, view, utcnow()))
+    brief = SessionBriefOut.model_validate(record.read_brief(db, view, utcnow()))
+    brief.ai_available = llm.is_configured()
+    return brief
+
+
+@router.post(
+    "/counselling/bookings/{booking_id}/brief/chat",
+    operation_id="askSessionBrief",
+    response_class=StreamingResponse,
+    responses={200: {"content": {"text/event-stream": {}}, "description": "The streamed reply"}},
+)
+def ask_session_brief(body: BriefChatRequest, view: Own, db: DbSession) -> StreamingResponse:
+    """Shohojatri AI over the shared brief (§6.1): the counsellor's own reach and no more, and
+    nothing kept. Streams like the results chat: `delta` events, then `done` or `error`."""
+    brief = record.read_brief(db, view, utcnow(), via_ai=True)
+    try:
+        deltas = llm.stream_text(
+            brief_ai.prompt(),
+            brief_ai.context(brief, view.booking.reason_text, body.locale),
+            brief_ai.history([(t.role, t.content) for t in body.history], body.message),
+            db=db,
+            user_id=view.user.id,
+        )
+    except llm.LLMNotConfiguredError as exc:
+        raise ApiError(503, "ai_not_configured") from exc
+    except llm.LLMQuotaExceededError as exc:
+        raise ApiError(429, "ai_quota_exceeded") from exc
+    except llm.LLMError as exc:
+        raise ApiError(502, "ai_unavailable") from exc
+
+    def events() -> Iterator[str]:
+        replied = False
+        try:
+            for text in deltas:
+                replied = replied or bool(text.strip())
+                yield sse_event("delta", {"text": text})
+        except llm.LLMError:
+            yield sse_event("error", {"message_key": "errors.ai_unavailable"})
+            return
+        if not replied:
+            yield sse_event("error", {"message_key": "errors.ai_unavailable"})
+            return
+        yield sse_event("done", {})
+
+    return StreamingResponse(events(), media_type="text/event-stream", headers=SSE_HEADERS)
 
 
 @router.put("/counselling/bookings/{booking_id}/note", operation_id="saveSessionNote")

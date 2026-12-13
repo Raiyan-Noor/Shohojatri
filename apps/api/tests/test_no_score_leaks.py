@@ -14,9 +14,9 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
-from app.ai import results_chat
+from app.ai import counsellor_brief, results_chat
 from app.core.config import get_settings
-from app.models import Child, Role, Screening, User
+from app.models import Child, CounsellingBooking, Role, Screening, User
 from tests.conftest import MakeChild, MakeUser
 from tests.review_flow import review_and_sign, submit
 from tests.test_screening_results import part_one, replay, worried_option
@@ -208,6 +208,12 @@ def test_the_counselling_brief_carries_no_score(
     # It must still be useful: the doctor's class and words are there.
     assert brief["screening"]["confirmed_class"] == "elevated"
     assert brief["screening"]["narrative"]
+    # Shohojatri AI over the brief (§6.1) is built from the stored snapshot, not the response.
+    row = db.get(CounsellingBooking, booking["id"])
+    assert row is not None and row.brief_json is not None
+    data = counsellor_brief.brief_data(row.brief_json, row.reason_text)
+    assert_clean("counsellor_brief prompt", data, ai_score(db, approved))
+    assert data["signed_screening"]["level_confirmed_by_doctor"] == "elevated"
     for viewer in (as_parent, as_counsellor):
         listed = viewer.get(f"/api/v1/counselling/bookings/{booking['id']}").json()
         assert_clean("GET /counselling/bookings/{id}", listed, ai_score(db, approved))
