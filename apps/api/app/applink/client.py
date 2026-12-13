@@ -1,7 +1,9 @@
 """The only module that calls Banglalink AppLink (CLAUDE.md §5).
 
-Five operations: request an OTP, verify one, send an SMS, and the two halves of a
-CaaS mobile-account charge (debit, which only sends an OTP; verify, which moves the money).
+Three operations: send an SMS, and the two halves of a CaaS mobile-account charge (debit,
+which only sends an OTP; verify, which moves the money). AppLink's own `/otp/request` is not
+used: it is a subscription OTP that registers the number on verify and then refuses that
+number any further code (E1351), so password-reset codes are ours, sent with `send_sms`.
 
 Every call is a POST carrying `applicationId` and the API key in the JSON body — AppLink uses
 no tokens and no Authorization header, so these credentials must never reach the web app.
@@ -11,9 +13,9 @@ exactly as `ai/llm.py` does without an OpenAI key.
 
 Two rules that cost money if broken:
 
-* **Failures arrive in the body, not the HTTP status.** A 200 can carry `E1850`. We read
+* **Failures arrive in the body, not the HTTP status.** A 200 can carry `E1343`. We read
   `statusCode` and ignore the HTTP status entirely.
-* **Nothing is ever retried.** A retried `/otp/request` or `/sms/send` sends a second message,
+* **Nothing is ever retried.** A retried `/sms/send` or `/caas/direct/debit` sends a second message,
   and on this app registration the *subscriber* is charged for it. A failed call raises and the
   caller decides.
 """
@@ -46,18 +48,6 @@ class AppLinkStatusError(AppLinkError):
         super().__init__(status_code)
         self.status_code = status_code
         self.status_detail = status_detail
-
-
-@dataclass(frozen=True)
-class OtpRequest:
-    reference_no: str
-
-
-@dataclass(frozen=True)
-class OtpVerify:
-    # "INITIAL" or "REGISTERED". REGISTERED means the verification enrolled the subscriber in
-    # AppLink's DCB subscription, which is how the OTP is charged (OPEN_QUESTIONS #22).
-    subscription_status: str
 
 
 @dataclass(frozen=True)
@@ -155,40 +145,13 @@ def _post(
     return parsed
 
 
-def _reference_no(parsed: dict[str, Any], operation: str) -> str:
-    reference_no = parsed.get("referenceNo")
-    if reference_no is None or not str(reference_no).strip():
-        raise AppLinkError(f"{operation}: success without a referenceNo")
-    return str(reference_no)
-
-
-def request_otp(subscriber_id: str) -> OtpRequest:
-    """Sends an OTP to `subscriber_id` (`tel:8801XXXXXXXXX`); the code lives 5 minutes.
-
-    The returned referenceNo is what `verify_otp` needs. It is a capability, so it stays
-    server-side: the browser only ever sees our own challenge token.
-    """
-    settings = get_settings()
-    payload: dict[str, Any] = {"subscriberId": subscriber_id}
-    if settings.applink_application_hash:
-        # Lets Android's SMS Retriever autofill the code without SMS-read permission.
-        payload["applicationHash"] = settings.applink_application_hash
-    parsed = _post("/otp/request", "otp/request", **payload)
-    return OtpRequest(reference_no=_reference_no(parsed, "otp/request"))
-
-
-def verify_otp(reference_no: str, otp: str) -> OtpVerify:
-    """Checks one code. A wrong code raises AppLinkStatusError("E1850"), an expired one E1851."""
-    parsed = _post("/otp/verify", "otp/verify", referenceNo=reference_no, otp=otp)
-    return OtpVerify(subscription_status=str(parsed.get("subscriptionStatus") or ""))
-
-
 def send_sms(subscriber_id: str, message: str) -> SmsSend:
     """Sends one MT SMS. Caller checks consent and paces the sending; this just sends.
 
-    Unlike OTP, SMS Send takes an *array* `destinationAddresses` and a `version`, and answers
-    with a `requestId` plus one `destinationResponses` entry per address. A top-level S1000 can
-    still carry a failed entry, so our one recipient's entry decides the outcome.
+    Unlike the other calls, SMS Send takes an *array* `destinationAddresses` and a `version`,
+    and answers with a `requestId` plus one `destinationResponses` entry per address. A
+    top-level S1000 can still carry a failed entry, so our one recipient's entry decides the
+    outcome.
     """
     parsed = _post(
         "/sms/send",

@@ -187,3 +187,6 @@ it has been read by one yet.
   — shown on a screening begun under the old consent, sending the parent back to read the new
   one before videos. It must not sound like they did something wrong.
 - // TODO(bn-review) `screening.activities.privacyNoVideo` — video offered but not chosen.
+- // TODO(bn-review) The password-reset SMS (`_SMS` in `apps/api/app/core/password_reset.py`,
+  not in this folder because the API sends it): "সহযাত্রী পাসওয়ার্ড কোড {code}। ৫ মিনিট কাজ করবে।
+  কাউকে বলবেন না।" Must stay within 70 characters (one SMS); a test checks.

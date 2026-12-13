@@ -1,8 +1,8 @@
 """Self-serve password reset by SMS code (COMPANION_SPEC §3.1).
 
-AppLink is faked throughout: `fake_applink` replaces `request_otp`/`verify_otp` and records
-every call, so a test can assert that no SMS was sent — which is the point of several of them,
-because each real send charges the subscriber.
+AppLink is faked throughout: `fake_applink` replaces `send_sms` and records every message, so a
+test can assert that no SMS was sent — which is the point of several of them, because each real
+send charges the subscriber. The code itself is pinned to `CODE` so tests can type it.
 """
 
 from collections.abc import Callable, Iterator
@@ -15,10 +15,11 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.applink import client as applink
+from app.applink import text
 from app.core import password_reset
 from app.core.config import get_settings
 from app.core.security import verify_password
-from app.models import OtpChallenge, RefreshToken, Role, User
+from app.models import Locale, OtpChallenge, RefreshToken, Role, User
 from app.models.base import utcnow
 from tests.conftest import PASSWORD, MakeUser
 
@@ -36,27 +37,20 @@ NEW_PASSWORD = "brandnew9"
 
 @dataclass
 class FakeAppLink:
-    """Stands in for AppLink. `requested` and `verified` are what was actually called."""
+    """Stands in for AppLink. `sent` is every (subscriberId, message) actually sent."""
 
-    requested: list[str] = field(default_factory=list)
-    verified: list[tuple[str, str]] = field(default_factory=list)
-    code: str = CODE
+    sent: list[tuple[str, str]] = field(default_factory=list)
     request_error: Exception | None = None
-    verify_error: Exception | None = None
 
-    def request_otp(self, subscriber_id: str) -> applink.OtpRequest:
-        self.requested.append(subscriber_id)
+    @property
+    def requested(self) -> list[str]:
+        return [subscriber_id for subscriber_id, _ in self.sent]
+
+    def send_sms(self, subscriber_id: str, message: str) -> applink.SmsSend:
+        self.sent.append((subscriber_id, message))
         if self.request_error is not None:
             raise self.request_error
-        return applink.OtpRequest(reference_no=f"REF{len(self.requested)}")
-
-    def verify_otp(self, reference_no: str, otp: str) -> applink.OtpVerify:
-        self.verified.append((reference_no, otp))
-        if self.verify_error is not None:
-            raise self.verify_error
-        if otp != self.code:
-            raise applink.AppLinkStatusError("E1850", "Invalid OTP")
-        return applink.OtpVerify(subscription_status="REGISTERED")
+        return applink.SmsSend(request_id=f"REQ{len(self.sent)}")
 
 
 @pytest.fixture
@@ -65,8 +59,8 @@ def fake_applink(monkeypatch: pytest.MonkeyPatch) -> Iterator[FakeAppLink]:
     settings = get_settings()
     monkeypatch.setattr(settings, "applink_application_id", "APP_000375")
     monkeypatch.setattr(settings, "applink_password", "secret")
-    monkeypatch.setattr(password_reset.applink, "request_otp", fake.request_otp)
-    monkeypatch.setattr(password_reset.applink, "verify_otp", fake.verify_otp)
+    monkeypatch.setattr(password_reset.applink, "send_sms", fake.send_sms)
+    monkeypatch.setattr(password_reset, "_new_code", lambda: CODE)
     yield fake
 
 
@@ -95,11 +89,17 @@ def test_reset_end_to_end(
     reset_id = start(client)
     assert fake_applink.requested == ["tel:8801912345678"]
 
+    # One SMS, carrying the code, in the parent's language.
+    [(_, message)] = fake_applink.sent
+    assert message == password_reset.sms_text(CODE, Locale.bn)
+    # The code is never stored as written, only its keyed hash.
+    challenge = db.scalar(select(OtpChallenge).where(OtpChallenge.token == reset_id))
+    assert challenge is not None and challenge.reference_no == "REQ1"
+    assert challenge.code_hash is not None and CODE not in challenge.code_hash
+
     verified = client.post(VERIFY, json={"reset_id": reset_id, "otp": CODE})
     assert verified.status_code == 200, verified.text
     reset_token = verified.json()["reset_token"]
-    # Verified against the referenceNo the request returned, not against anything the client sent.
-    assert fake_applink.verified == [("REF1", CODE)]
 
     done = client.post(
         COMPLETE,
@@ -204,7 +204,7 @@ def test_an_unknown_number_looks_identical_and_sends_nothing(
     # A challenge is still stored, so the response and timing match a real one.
     challenge = db.scalar(select(OtpChallenge))
     assert challenge is not None and challenge.user_id is None
-    assert challenge.reference_no is None
+    assert challenge.reference_no is None and challenge.code_hash is None
 
 
 def test_a_decoy_rejects_every_code_like_a_wrong_one(
@@ -216,7 +216,6 @@ def test_a_decoy_rejects_every_code_like_a_wrong_one(
 
     assert response.status_code == 400
     assert error_code(response) == "otp_invalid"
-    assert fake_applink.verified == []
 
 
 def test_a_deactivated_account_behaves_like_an_unknown_number(
@@ -287,7 +286,6 @@ def test_an_expired_code_is_refused(
 
     assert response.status_code == 410
     assert error_code(response) == "otp_expired"
-    assert fake_applink.verified == []
 
 
 def test_an_unknown_reset_id_is_refused(client: TestClient, fake_applink: FakeAppLink) -> None:
@@ -548,6 +546,8 @@ def test_unconfigured_applink_reports_sms_unavailable(client: TestClient, parent
         (applink.AppLinkStatusError("E1313"), 503, "sms_unavailable"),
         (applink.AppLinkStatusError("E1603"), 503, "sms_unavailable"),
         (applink.AppLinkStatusError("E1301"), 400, "otp_operator_unsupported"),
+        # Not whitelisted while the app is in limited production.
+        (applink.AppLinkStatusError("E1343"), 503, "sms_unavailable"),
         (applink.AppLinkError("timeout"), 503, "sms_unavailable"),
     ],
 )
@@ -584,18 +584,6 @@ def test_a_failed_send_still_counts_against_the_daily_cap(
     assert error_code(capped) == "otp_daily_limit"
 
 
-def test_an_expired_code_at_the_provider_is_reported_as_expired(
-    client: TestClient, parent: User, fake_applink: FakeAppLink
-) -> None:
-    reset_id = start(client)
-    fake_applink.verify_error = applink.AppLinkStatusError("E1851")
-
-    response = client.post(VERIFY, json={"reset_id": reset_id, "otp": CODE})
-
-    assert response.status_code == 410
-    assert error_code(response) == "otp_expired"
-
-
 # --- these endpoints are unauthenticated by design -----------------------------------------
 
 
@@ -622,3 +610,37 @@ def test_being_signed_in_changes_nothing(
     assert response.status_code == 200
     assert response.json()["id"] == parent.id
     assert response.json()["id"] != other.id
+
+
+# --- the message itself ---------------------------------------------------------------------
+
+
+def test_the_sms_follows_the_parents_language(
+    client: TestClient, parent: User, fake_applink: FakeAppLink, db: Session
+) -> None:
+    parent.preferred_locale = Locale.en
+    db.commit()
+
+    start(client)
+
+    [(_, message)] = fake_applink.sent
+    assert message == password_reset.sms_text(CODE, Locale.en)
+    assert CODE in message
+
+
+@pytest.mark.parametrize("locale", list(Locale))
+def test_each_message_is_one_sms(locale: Locale) -> None:
+    """The subscriber pays per segment, and Bangla is UCS-2: 70 characters, not 160."""
+    assert text.segments(password_reset.sms_text("123456", locale)) == 1
+
+
+def test_codes_are_six_random_digits() -> None:
+    codes = {password_reset._new_code() for _ in range(50)}
+    assert all(len(code) == 6 and code.isdigit() for code in codes)
+    assert len(codes) > 1
+
+
+def test_the_stored_hash_is_bound_to_its_challenge() -> None:
+    """The same digits hash differently per challenge, so one row says nothing about another."""
+    assert password_reset._code_hash("token-a", CODE) != password_reset._code_hash("token-b", CODE)
+    assert password_reset._code_hash("token-a", CODE) != password_reset._code_hash("token-a", "1")

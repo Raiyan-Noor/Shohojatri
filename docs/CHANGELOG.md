@@ -1,5 +1,18 @@
 # Changelog
 
+## Password-reset codes are ours, sent by plain SMS (2026-12-13)
+
+- AppLink's `/otp/request` is a subscription OTP: verifying a code registers the number, and
+  AppLink then refuses that number every later code (`E1351` "user already registered", seen
+  live on a whitelisted number). So a parent could reset their password once.
+- Now the API makes the code (six random digits), texts it with `/sms/send` in the user's
+  language (one SMS: the Bangla text is 65 of UCS-2's 70 characters), and checks it itself.
+  Only an HMAC of (challenge token, code) under `JWT_SECRET` is stored, in the new
+  `otp_challenges.code_hash` (migration `f3a8d61c7e25`); `reference_no` now keeps the SMS's
+  `requestId`. Limits, decoys, the 60-second reuse and the three steps are unchanged.
+- `request_otp`/`verify_otp` and `APPLINK_APPLICATION_HASH` are gone (no dead code). The
+  screen's charge note stays until a plain SMS is measured (OPEN_QUESTIONS #22, #23).
+
 ## The doctor's session screen: the child's summary and Shohojatri AI (2026-12-11)
 
 - The session page and the call screen now show the counsellor the brief the parent shared

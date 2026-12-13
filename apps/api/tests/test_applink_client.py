@@ -169,7 +169,6 @@ def configured(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
     settings = get_settings()
     monkeypatch.setattr(settings, "applink_application_id", APP_ID)
     monkeypatch.setattr(settings, "applink_password", API_KEY)
-    monkeypatch.setattr(settings, "applink_application_hash", "")
     yield
 
 
@@ -199,57 +198,40 @@ def ok(**body: Any) -> Handler:
     return lambda _request: httpx.Response(200, json={"statusCode": "S1000", **body})
 
 
-def test_request_otp_sends_credentials_in_the_body(
+def test_credentials_travel_in_the_body(
     configured: None, mock_applink: Callable[[Handler], list[httpx.Request]]
 ) -> None:
-    seen = mock_applink(ok(referenceNo="REF123"))
+    seen = mock_applink(ok(requestId="REQ1"))
 
-    result = applink.request_otp("tel:8801912345678")
+    applink.send_sms("tel:8801912345678", "hello")
 
-    assert result.reference_no == "REF123"
     assert len(seen) == 1
     request = seen[0]
-    assert request.url.path == "/otp/request"
+    assert request.url.path == "/sms/send"
     assert request.method == "POST"
     body = json.loads(request.content)
     # AppLink has no tokens: the credentials travel in the body on every call.
-    assert body == {
-        "applicationId": APP_ID,
-        "password": API_KEY,
-        "subscriberId": "tel:8801912345678",
-    }
+    assert body["applicationId"] == APP_ID
+    assert body["password"] == API_KEY
     assert request.headers["content-type"] == "application/json;charset=utf-8"
     assert "authorization" not in request.headers
-
-
-def test_application_hash_is_sent_only_when_configured(
-    configured: None,
-    monkeypatch: pytest.MonkeyPatch,
-    mock_applink: Callable[[Handler], list[httpx.Request]],
-) -> None:
-    seen = mock_applink(ok(referenceNo="REF123"))
-    applink.request_otp("tel:8801912345678")
-    assert "applicationHash" not in json.loads(seen[0].content)
-
-    monkeypatch.setattr(get_settings(), "applink_application_hash", "hash-abc")
-    seen = mock_applink(ok(referenceNo="REF123"))
-    applink.request_otp("tel:8801912345678")
-    assert json.loads(seen[0].content)["applicationHash"] == "hash-abc"
 
 
 def test_status_code_in_the_body_beats_http_200(
     configured: None, mock_applink: Callable[[Handler], list[httpx.Request]]
 ) -> None:
-    """A wrong OTP arrives as HTTP 200 with E1850 in the body."""
+    """A number off the whitelist arrives as HTTP 200 with E1343 in the body."""
     mock_applink(
-        lambda _r: httpx.Response(200, json={"statusCode": "E1850", "statusDetail": "Invalid OTP"})
+        lambda _r: httpx.Response(
+            200, json={"statusCode": "E1343", "statusDetail": "Non white listed mobile number"}
+        )
     )
 
     with pytest.raises(applink.AppLinkStatusError) as raised:
-        applink.verify_otp("REF123", "123456")
+        applink.send_sms("tel:8801912345678", "hello")
 
-    assert raised.value.status_code == "E1850"
-    assert raised.value.status_detail == "Invalid OTP"
+    assert raised.value.status_code == "E1343"
+    assert raised.value.status_detail == "Non white listed mobile number"
 
 
 def test_a_failure_logs_applinks_detail_without_a_number(
@@ -265,7 +247,7 @@ def test_a_failure_logs_applinks_detail_without_a_number(
     )
 
     with caplog.at_level("INFO"), pytest.raises(applink.AppLinkStatusError):
-        applink.request_otp("tel:8801912345678")
+        applink.send_sms("tel:8801912345678", "hello")
 
     logged = caplog.text
     assert "E1951" in logged
@@ -277,9 +259,9 @@ def test_success_in_the_body_beats_an_http_error_status(
     configured: None, mock_applink: Callable[[Handler], list[httpx.Request]]
 ) -> None:
     """The HTTP status is not trusted in either direction — only `statusCode` decides."""
-    mock_applink(lambda _r: httpx.Response(500, json={"statusCode": "S1000", "referenceNo": "R9"}))
+    mock_applink(lambda _r: httpx.Response(500, json={"statusCode": "S1000", "requestId": "R9"}))
 
-    assert applink.request_otp("tel:8801912345678").reference_no == "R9"
+    assert applink.send_sms("tel:8801912345678", "hello").request_id == "R9"
 
 
 @pytest.mark.parametrize(
@@ -301,18 +283,7 @@ def test_unusable_body_is_an_applink_error(
     mock_applink(lambda _r: response)
 
     with pytest.raises(applink.AppLinkError):
-        applink.request_otp("tel:8801912345678")
-
-
-def test_success_without_a_reference_no_is_an_error(
-    configured: None, mock_applink: Callable[[Handler], list[httpx.Request]]
-) -> None:
-    # Without a referenceNo there is nothing to verify against later, so treat it as a failure
-    # rather than storing a challenge that can never succeed.
-    mock_applink(ok())
-
-    with pytest.raises(applink.AppLinkError, match="referenceNo"):
-        applink.request_otp("tel:8801912345678")
+        applink.send_sms("tel:8801912345678", "hello")
 
 
 def test_a_timeout_is_not_retried(
@@ -335,11 +306,11 @@ def test_not_configured_makes_no_call(
     mock_applink: Callable[[Handler], list[httpx.Request]],
 ) -> None:
     """conftest leaves the credentials empty, mirroring a deploy without AppLink."""
-    seen = mock_applink(ok(referenceNo="REF123"))
+    seen = mock_applink(ok(requestId="REQ1"))
     assert not applink.is_configured()
 
     with pytest.raises(applink.AppLinkNotConfiguredError):
-        applink.request_otp("tel:8801912345678")
+        applink.send_sms("tel:8801912345678", "hello")
 
     assert seen == []
 
@@ -353,20 +324,6 @@ def test_is_configured_needs_both_halves(
     assert not applink.is_configured()
     monkeypatch.setattr(settings, "applink_password", API_KEY)
     assert applink.is_configured()
-
-
-def test_verify_otp_reports_the_subscription_status(
-    configured: None, mock_applink: Callable[[Handler], list[httpx.Request]]
-) -> None:
-    seen = mock_applink(ok(subscriptionStatus="REGISTERED", subscriberId="tel:8801912345678"))
-
-    result = applink.verify_otp("REF123", "123456")
-
-    assert result.subscription_status == "REGISTERED"
-    body = json.loads(seen[0].content)
-    assert body["referenceNo"] == "REF123"
-    assert body["otp"] == "123456"
-    assert seen[0].url.path == "/otp/verify"
 
 
 def _sms_ok(entry_code: str = "S1000") -> Handler:

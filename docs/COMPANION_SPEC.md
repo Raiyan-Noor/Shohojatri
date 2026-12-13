@@ -45,12 +45,12 @@ Specialists are onboarded only by Admin (name, specialty, registration number, o
 
 **Accounts and passwords.** Login is by email or Bangladeshi mobile number (normalised to `+8801XXXXXXXXX`; Bangla digits accepted). Passwords: at least 8 characters including a digit. A user with `must_change_password` can log in, but every endpoint except `GET /me` and `POST /auth/change-password` answers 403 `password_change_required` until they set their own (no current password needed while replacing a temporary one). Password change, temporary-password reset and deactivation revoke the user's sessions; deactivation takes effect immediately.
 
-**Password reset by SMS code.** A **Banglalink** number (019/014) can reset its own password: `POST /auth/password-reset/request` → `verify` → `complete`. The code is valid 5 minutes, at most 3 codes per number per Bangladesh day, 5 guesses per code, and a repeat request inside 60 seconds returns the same challenge without sending a second message. Verify and complete are separate calls so a rejected password cannot burn the code. A completed reset sets `users.phone_verified_at`, clears `must_change_password` and revokes the user's other sessions, so it is also how someone escapes a lost temporary password.
+**Password reset by SMS code.** A **Banglalink** number (019/014) can reset its own password: `POST /auth/password-reset/request` → `verify` → `complete`. The code is valid 5 minutes, at most 3 codes per number per Bangladesh day, 5 guesses per code, and a repeat request inside 60 seconds returns the same challenge without sending a second message. Verify and complete are separate calls so a rejected password cannot burn the code. The code is ours: six random digits, sent as a plain SMS (`/sms/send`) in the user's language and stored only as an HMAC bound to its challenge. It is not AppLink's `/otp/request`, which is a subscription OTP: verifying it registers the number with the app, after which AppLink refuses that number every further code (`E1351`, measured 2026-12-13), so a parent could reset only once. A completed reset sets `users.phone_verified_at`, clears `must_change_password` and revokes the user's other sessions, so it is also how someone escapes a lost temporary password.
 
 Three things are deliberately true of this flow:
-- **The operator charges the subscriber** for the SMS (AppLink's DCB mechanism, ~2 BDT), so the request screen says so before a code is sent. See OPEN_QUESTIONS #22.
+- **The operator may charge the subscriber** for the SMS (~2 BDT measured for AppLink's own OTP; a plain SMS is unmeasured), so the request screen says so before a code is sent. See OPEN_QUESTIONS #22 and #23.
 - **Only Banglalink numbers can be reached**, because the AppLink app is registered for that operator alone. Every other prefix is refused locally with `otp_operator_unsupported` — no API call, no cost — and keeps the admin temporary-password route. So does any deploy without AppLink credentials, which answers `sms_unavailable`.
-- **The endpoint never reveals who has an account.** A number with no user still gets a stored challenge and an identical response; it has no AppLink reference and no SMS was sent, and a later verify fails exactly as a wrong code does. The per-number cap counts those decoys, or watching which numbers hit the cap would itself reveal who is registered.
+- **The endpoint never reveals who has an account.** A number with no user still gets a stored challenge and an identical response; it has no code and no SMS was sent, and a later verify fails exactly as a wrong code does. The per-number cap counts those decoys, or watching which numbers hit the cap would itself reveal who is registered.
 
 ### 3.2 Scopes
 
@@ -317,7 +317,7 @@ notifications(id, user_id, kind, payload_json, read_at, created_at)
 audit_log(id, actor_id, child_id, action, resource, at)   -- resource: a kind ("profile") or kind:id ("grant:12")
 
 -- password reset by SMS code (§3.1) and campaign messages (§17)
-otp_challenges(id, token, purpose[password_reset], user_id?, phone_hash, reference_no?, attempts,
+otp_challenges(id, token, purpose[password_reset], user_id?, phone_hash, reference_no?, code_hash?, attempts,
                expires_at, verified_at?, reset_token_hash?, reset_expires_at?, consumed_at?, created_at)
                -- token = what the client sees; user_id NULL = a decoy for a number with no account
                -- the phone number itself is never stored, only its SHA-256

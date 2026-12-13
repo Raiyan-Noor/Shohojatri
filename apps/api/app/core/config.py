@@ -47,8 +47,6 @@ class Settings(BaseSettings):
     applink_password: str = ""
     applink_base_url: str = "https://api.applink.com.bd"
     applink_timeout_seconds: float = 15
-    # Optional: lets Android's SMS Retriever autofill the OTP.
-    applink_application_hash: str = ""
     # Outbound proxy with a fixed IP, which AppLink's allowlist requires (docs/DEPLOY.md).
     applink_proxy_url: str = ""
     # Shared secret in the webhook URLs registered with AppLink; they have no signature.

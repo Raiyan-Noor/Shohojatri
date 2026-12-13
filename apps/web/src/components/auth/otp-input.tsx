@@ -7,11 +7,11 @@ import type { Ref } from "react";
 import { TextField } from "@/components/ui/text-field";
 import { toLatinDigits } from "@/lib/auth/rules";
 
-/** The SMS code field. Numeric keypad, and `one-time-code` so Android's SMS Retriever can fill
- *  it in without asking for permission to read messages.
+/** The SMS code field. Numeric keypad, and `one-time-code` so the phone offers the code from
+ *  the SMS above the keyboard.
  *
- *  AppLink does not document the code's length — it is confirmed when the app is approved — so
- *  this accepts 4 to 8 digits rather than hard-coding six, matching the API's own bound. */
+ *  The reset code is ours and six digits; the field still accepts 4 to 8, the API's own bound,
+ *  so the other code flows can share it. */
 export function OtpInput({
   value,
   onChange,

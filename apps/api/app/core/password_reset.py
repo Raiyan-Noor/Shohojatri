@@ -8,16 +8,22 @@ Only Banglalink numbers (019/014) can reach this flow — the AppLink app is reg
 operator alone. Every other number is refused locally, before any API call, and keeps the
 admin-issued temporary password route.
 
+The code is ours, sent as a plain SMS, and checked here. It used to be AppLink's own OTP, but
+that is a *subscription* OTP: verifying it registers the number with the app, and AppLink then
+refuses that number every later code (E1351, "user already registered"), so a parent could
+reset their password once.
+
 Two properties worth preserving if you change this file:
 
 * **The endpoint never reveals who has an account.** A number with no user still gets a stored
-  challenge, a token and an identical response; it simply has no referenceNo and no SMS was
-  sent. A later verify on it fails exactly as a wrong code does.
+  challenge, a token and an identical response; it simply has no code and no SMS was sent. A
+  later verify on it fails exactly as a wrong code does.
 * **The per-number cap counts those decoys too.** Otherwise watching which numbers hit the cap
   would reveal which ones are registered.
 """
 
 import hashlib
+import hmac
 import secrets
 from dataclasses import dataclass
 from datetime import datetime, timedelta
@@ -34,11 +40,11 @@ from app.core.config import get_settings
 from app.core.errors import ApiError
 from app.core.security import hash_password, normalize_phone
 from app.core.sessions import revoke_all_sessions
-from app.models import OtpChallenge, OtpPurpose, User
+from app.models import Locale, OtpChallenge, OtpPurpose, User
 from app.models.base import utcnow
 
-# AppLink's codes live five minutes.
 OTP_LIFETIME = timedelta(minutes=5)
+CODE_DIGITS = 6
 # How long the verified handoff lasts, so a slow typist on the password screen isn't sent back
 # to the start to pay for another code.
 RESET_TOKEN_LIFETIME = timedelta(minutes=10)
@@ -47,10 +53,19 @@ RESET_TOKEN_LIFETIME = timedelta(minutes=10)
 # genuine "I never got the code" resend is allowed and counts against the daily cap.
 RESEND_COOLDOWN = timedelta(seconds=60)
 
-# Marks a challenge whose code was generated here instead of by AppLink (settings.otp_demo_mode).
-# Stored in `reference_no` because a demo challenge has no AppLink reference to keep, and the
-# prefix makes it impossible for a real referenceNo to be mistaken for one.
+# Marks a demo-mode challenge (settings.otp_demo_mode), whose code is shown on screen instead of
+# sent. Kept in `reference_no` so a repeat request can show the same code again; the prefix
+# makes it impossible for a real requestId to be mistaken for one.
 DEMO_PREFIX = "demo:"
+
+# One SMS each: the Bangla one is UCS-2, so it must stay within 70 characters
+# (tests/test_otp_reset.py checks both). The code is in Latin digits even in Bangla, because
+# that is what phones recognise to offer "copy code" or autofill it.
+_SMS = {
+    Locale.bn: "সহযাত্রী পাসওয়ার্ড কোড {code}। ৫ মিনিট কাজ করবে। কাউকে বলবেন না।",
+    Locale.en: "Shohojatri password reset code: {code}. It expires in 5 minutes. "
+    "Do not share it with anyone.",
+}
 
 
 def _demo_code(reference_no: str | None) -> str | None:
@@ -76,6 +91,20 @@ class VerifiedChallenge:
 
 def _digest(value: str) -> str:
     return hashlib.sha256(value.encode()).hexdigest()
+
+
+def _code_hash(token: str, code: str) -> str:
+    """Keyed, and bound to the challenge, so a leaked table row alone does not give the code."""
+    key = get_settings().jwt_secret.encode()
+    return hmac.new(key, f"{token}:{code}".encode(), hashlib.sha256).hexdigest()
+
+
+def _new_code() -> str:
+    return f"{secrets.randbelow(10**CODE_DIGITS):0{CODE_DIGITS}d}"
+
+
+def sms_text(code: str, locale: Locale) -> str:
+    return _SMS[locale].format(code=code)
 
 
 def _ip_limit() -> rate_limit.Limit:
@@ -120,10 +149,12 @@ def _live_challenge(db: Session, phone_hash: str) -> OtpChallenge | None:
     )
 
 
-def _send_code(phone: str) -> str:
-    """Asks AppLink for a code and returns its referenceNo, translating failures to ApiError."""
+def _send_code(phone: str, code: str, locale: Locale) -> str:
+    """Texts the code and returns AppLink's requestId, translating failures to ApiError."""
     try:
-        return applink.request_otp(applink_phone.to_subscriber_id(phone)).reference_no
+        return applink.send_sms(
+            applink_phone.to_subscriber_id(phone), sms_text(code, locale)
+        ).request_id
     except applink.AppLinkStatusError as exc:
         raise applink_status.api_error(exc.status_code) from exc
     except (applink.AppLinkNotConfiguredError, applink.AppLinkError) as exc:
@@ -165,23 +196,25 @@ def request_reset(db: Session, client_ip: str, raw_phone: str) -> Challenge:
     if user is not None and not user.is_active:
         user = None
 
-    if user is None:
-        reference_no = None
-    elif demo:
-        # Six digits, the length AppLink's own codes use in their examples.
-        reference_no = f"{DEMO_PREFIX}{secrets.randbelow(1000000):06d}"
-    else:
-        reference_no = _send_code(phone)
+    token = secrets.token_urlsafe(16)
+    code_hash = reference_no = None
+    if user is not None:
+        code = _new_code()
+        code_hash = _code_hash(token, code)
+        reference_no = (
+            f"{DEMO_PREFIX}{code}" if demo else _send_code(phone, code, user.preferred_locale)
+        )
     if live is not None:
         # One code at a time: the superseded one stops working immediately.
         live.expires_at = now
 
     challenge = OtpChallenge(
-        token=secrets.token_urlsafe(16),
+        token=token,
         purpose=OtpPurpose.password_reset,
         user_id=user.id if user is not None else None,
         phone_hash=phone_hash,
         reference_no=reference_no,
+        code_hash=code_hash,
         expires_at=now + OTP_LIFETIME,
     )
     db.add(challenge)
@@ -204,8 +237,7 @@ def _usable_challenge(db: Session, token: str) -> OtpChallenge:
 def verify_code(db: Session, client_ip: str, token: str, otp: str) -> VerifiedChallenge:
     """Checks one code and hands back a single-use token for the password step. Commits.
 
-    Raises 410 `otp_expired`, 400 `otp_invalid`, 429 `otp_too_many_attempts` or
-    503 `sms_unavailable`.
+    Raises 410 `otp_expired`, 400 `otp_invalid` or 429 `otp_too_many_attempts`.
     """
     rate_limit.hit(db, _verify_ip_limit(), client_ip)
 
@@ -219,25 +251,12 @@ def verify_code(db: Session, client_ip: str, token: str, otp: str) -> VerifiedCh
     challenge.attempts += 1
     now = utcnow()
 
-    if challenge.reference_no is None:
-        # A decoy: there is no code to be right. Indistinguishable from a wrong one.
+    # A decoy has no code to be right, which makes it indistinguishable from a wrong one.
+    if challenge.code_hash is None or not hmac.compare_digest(
+        challenge.code_hash, _code_hash(challenge.token, otp)
+    ):
         db.commit()
         raise ApiError(400, "otp_invalid")
-
-    expected = _demo_code(challenge.reference_no)
-    if expected is not None:
-        if not secrets.compare_digest(expected, otp):
-            db.commit()
-            raise ApiError(400, "otp_invalid")
-    else:
-        try:
-            applink.verify_otp(challenge.reference_no, otp)
-        except applink.AppLinkStatusError as exc:
-            db.commit()
-            raise applink_status.api_error(exc.status_code) from exc
-        except (applink.AppLinkNotConfiguredError, applink.AppLinkError) as exc:
-            db.commit()
-            raise ApiError(503, "sms_unavailable") from exc
 
     reset_token = secrets.token_urlsafe(24)
     challenge.verified_at = now

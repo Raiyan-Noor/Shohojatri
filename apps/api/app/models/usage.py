@@ -46,13 +46,13 @@ class OtpPurpose(StrEnum):
 class OtpChallenge(Base):
     """One password-reset attempt by SMS code (COMPANION_SPEC §3.1).
 
-    The phone number is never stored. AppLink's `/otp/verify` needs only the referenceNo and
-    the code, so a SHA-256 is enough for the per-number limit and for finding the user, and
-    this table keeps the same "no personal data" property as `rate_limit_hits`.
+    The phone number is never stored: a SHA-256 is enough for the per-number limit and for
+    finding the user, so this table keeps the same "no personal data" property as
+    `rate_limit_hits`. Nor is the code: only its keyed hash, `code_hash`.
 
     `user_id` is NULL for a **decoy**: a request for a number with no account still gets a row
     and a token, and the response is identical, so the endpoint never reveals who is
-    registered. A decoy has no referenceNo and no AppLink call was made for it.
+    registered. A decoy has no code and no SMS was sent for it.
     """
 
     __tablename__ = "otp_challenges"
@@ -65,9 +65,13 @@ class OtpChallenge(Base):
     purpose: Mapped[OtpPurpose] = mapped_column(SAEnum(OtpPurpose, native_enum=False, length=20))
     user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
     phone_hash: Mapped[str] = mapped_column(String(64))
+    # The SMS's AppLink requestId, so a delivery report can be traced; `demo:<code>` in demo
+    # mode, where nothing is sent and the screen shows the code instead.
     reference_no: Mapped[str | None] = mapped_column(String(64))
+    # HMAC of (token, code) under the server's secret. NULL for a decoy, which no code opens.
+    code_hash: Mapped[str | None] = mapped_column(String(64))
     attempts: Mapped[int] = mapped_column(default=0)
-    # AppLink's codes live 5 minutes.
+    # Codes live 5 minutes.
     expires_at: Mapped[datetime] = mapped_column(UtcDateTime)
     verified_at: Mapped[datetime | None] = mapped_column(UtcDateTime)
     # The one-time secret handed out after a correct code, so a failed password rule can't burn
