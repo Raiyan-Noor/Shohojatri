@@ -1,5 +1,13 @@
 # Changelog
 
+## A README, and a tidier repository (2026-12-18)
+
+- `README.md`: how to try the live demo comes first (the accounts, a 10-minute tour, and which
+  step costs real money), then the product rules, how screening, the companion and counselling
+  work, the AppLink integration, the architecture, running it locally, tests and deployment.
+- Removed `docs/DEMO_VIDEO.md`: the demo film's shot list and voiceover are done with. The root
+  `.gitignore` now also covers Python caches and Office lock files.
+
 ## Withdrawing a signed report queues the screening again (2026-12-18)
 
 - `POST /reviews/{id}/withdraw` put the screening back to `in_review` but opened no new attempt,

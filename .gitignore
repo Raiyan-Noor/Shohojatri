@@ -1,2 +1,11 @@
 # Secrets for docker compose (see .env.example)
 .env
+
+# Python caches from the repo-level scripts (apps/api and apps/web keep their own lists)
+__pycache__/
+.ruff_cache/
+
+# OS and editor leftovers, Office lock files
+.DS_Store
+Thumbs.db
+~$*
