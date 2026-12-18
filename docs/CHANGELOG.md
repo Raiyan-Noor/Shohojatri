@@ -1,5 +1,13 @@
 # Changelog
 
+## Withdrawing a signed report queues the screening again (2026-12-18)
+
+- `POST /reviews/{id}/withdraw` put the screening back to `in_review` but opened no new attempt,
+  so it sat in no doctor's queue while the parent was told a new review was in progress. It now
+  opens a fresh attempt in the shared queue, which any panel doctor (the same one included) can
+  claim (SCREENING_SPEC §7.5, "Withdrawal"). Withdrawing twice is still a no-op and queues
+  nothing more.
+
 ## The ৳10 charge without an OTP, and its real total (2026-12-13)
 
 - Live, the first ৳10 booking charge to a connected number was taken at once: `/caas/direct/debit`

@@ -555,10 +555,11 @@ never "verified", "certified" or "notarised", and there is no verify page or ver
 What a real, checkable e-signature would need — and why it was out of scope for the POC — is
 OPEN_QUESTIONS #28.
 
-**Withdrawal.** `POST /reviews/{id}/withdraw` (the signing doctor, or an admin) sets `revoked_at`
-+ `revoked_reason` and flips the screening back to `in_review`. The parent report and the share
-page both show the withdrawal. **A parent must see a withdrawal, never a silently changed
-report.**
+**Withdrawal.** `POST /reviews/{id}/withdraw` (the signing doctor, or an admin) sets
+`revoked_at` and `revoked_reason`, flips the screening back to `in_review` and puts a fresh
+attempt in the shared queue, so any panel doctor (the same one included) can claim it again.
+Withdrawing twice queues nothing more. The parent report and the share page both show the
+withdrawal. **A parent must see a withdrawal, never a silently changed report.**
 
 **Sharing:** `report_shares` with a random URL-safe token (32 bytes), stored only as its
 SHA-256, default expiry 30 days (24 hours and 7 days also offered), revocable by the parent, view

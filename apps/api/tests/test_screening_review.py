@@ -407,10 +407,16 @@ def test_withdrawing_a_report_puts_the_screening_back_in_review(
     db.expire_all()
     review = db.get(ScreeningReview, review_id)
     assert review.revoked_at is not None and "Wrong child" in review.revoked_reason
-    # A second withdrawal is a no-op rather than an error the UI has to explain.
+    # It is back in the shared queue as a fresh attempt, claimable by any panel doctor.
+    queued = [r for r in as_doctor.get(f"{REVIEWS}/queue").json() if r["id"] != review_id]
+    assert [r["screening_id"] for r in queued] == [submitted]
+    # A second withdrawal is a no-op rather than an error the UI has to explain, and queues
+    # nothing more.
     assert as_doctor.post(
         f"{REVIEWS}/{review_id}/withdraw", json={"reason": "x" * 20}
     ).status_code in (200, 404)
+    db.expire_all()
+    assert len(db.get(Screening, submitted).reviews) == 2
 
 
 def test_a_parent_deleting_a_claimed_screening_ends_the_review(

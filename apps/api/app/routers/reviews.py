@@ -226,19 +226,24 @@ def withdraw_review(
 ) -> OkResponse:
     """The signing doctor or an admin takes the report back. A parent must see a withdrawal,
     never a silently changed report: the screening returns to `in_review` and every surface
-    says who withdrew it and why."""
+    says who withdrew it and why. A fresh attempt goes into the shared queue, so "a new review
+    is in progress" is true: without one the screening sat in no doctor's queue."""
     review = db.get(ScreeningReview, review_id)
     if review is None or not review.is_signed:
         raise ApiError(404, "not_found")
     is_signer = user.is_panel_reviewer and review.reviewer_id == user.id
     if not (is_signer or user.role is Role.admin):
         raise ApiError(404, "not_found")
+    if review.revoked_at is not None:
+        # Already withdrawn (a double tap): its new attempt is already queued.
+        return OkResponse()
     review.revoked_at = utcnow()
     review.revoked_reason = body.reason
     screening = db.get(Screening, review.screening_id)
     if screening is not None:
         screening.status = ScreeningStatus.in_review
         screening.approved_at = None
+        reviews.open_review(db, screening)
         audit.record(db, user.id, screening.child_id, "revoke", f"screening_review:{review.id}")
     db.commit()
     return OkResponse()
