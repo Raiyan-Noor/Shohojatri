@@ -279,7 +279,7 @@ and response types are never written twice.
 │       └── tests/            pytest
 ├── deploy/droplet/           Caddy, compose file, setup, deploy and backup scripts
 ├── design/                   Claude Design handoff (read-only reference)
-├── docs/                     product specs, deployment, demo script, open questions, changelog
+├── docs/                     product specs, deployment, open questions, changelog
 ├── scripts/                  smoke_test.py, try_chat.py (checks against a running deployment)
 └── docker-compose.yml        web and API, for running everything locally
 ```
@@ -402,7 +402,6 @@ Step-by-step setup, environment, backups and abuse limits: [`docs/DEPLOY.md`](do
 | [`docs/COMPANION_SPEC.md`](docs/COMPANION_SPEC.md) | Roles and access, logs, the context engine, the chatbot, reminders, campaigns and CaaS |
 | [`docs/COUNSELLING_SPEC.md`](docs/COUNSELLING_SPEC.md) | Calls with a doctor: booking, the ৳10 charge, credits and the call |
 | [`docs/DEPLOY.md`](docs/DEPLOY.md) | Hosting on Vercel and a DigitalOcean Droplet, step by step |
-| [`docs/DEMO_SCRIPT.md`](docs/DEMO_SCRIPT.md) | A 5-minute live pitch, click by click |
 | [`docs/OPEN_QUESTIONS.md`](docs/OPEN_QUESTIONS.md) | Clinical, product and operator questions still open |
 | [`docs/CHANGELOG.md`](docs/CHANGELOG.md) | What was built in each phase |
 | [`PROMPTS.md`](PROMPTS.md) | The phase-by-phase build plan |

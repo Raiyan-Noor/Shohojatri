@@ -7,6 +7,7 @@
   work, the AppLink integration, the architecture, running it locally, tests and deployment.
 - Removed `docs/DEMO_VIDEO.md`: the demo film's shot list and voiceover are done with. The root
   `.gitignore` now also covers Python caches and Office lock files.
+- Removed `docs/DEMO_SCRIPT.md`: the README's 10-minute tour replaces the 5-minute pitch script.
 
 ## Withdrawing a signed report queues the screening again (2026-12-18)
 

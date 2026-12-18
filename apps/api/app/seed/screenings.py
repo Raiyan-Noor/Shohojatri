@@ -8,7 +8,7 @@ Four of them, each doing a job in a pitch:
 3. **A second screening for Rafi, waiting in the queue** — so a doctor logging in at a pitch has
    something to claim, and the parent has a Pending screen to show.
 4. **A follow-up for Rafi, questionnaire done, activities not started** — the live screening
-   in the 5-minute script (docs/DEMO_SCRIPT.md).
+   in the README's 10-minute tour.
 5. **Ayaan, approved and signed** — High, the "high concern" path: what a parent sees when the
    doctor asks for an assessment as soon as possible.
 
